@@ -1,0 +1,461 @@
+<!-- Google Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link
+  href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+  rel="stylesheet">
+
+<style>
+  :root {
+    --rt-primary: #E07A5F;
+    --rt-secondary: #D4622C;
+    --rt-bg-main: #FDF6F0;
+    --rt-bg-card: #FFFAF5;
+    --rt-bg-sidebar: #3D3124;
+    --rt-text-primary: #3D3124;
+    --rt-text-secondary: #8B7355;
+    --rt-border: #E8D5C4;
+    --sidebar-width: 220px;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: 'Outfit', sans-serif;
+    background-color: var(--rt-bg-main);
+    color: var(--rt-text-primary);
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  .app-layout {
+    display: flex;
+    height: 100vh;
+    width: 100vw;
+    position: relative;
+  }
+
+  /* --- SIDEBAR --- */
+  .sidebar {
+    width: var(--sidebar-width);
+    background: var(--rt-bg-sidebar);
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow-y: auto;
+    flex-shrink: 0;
+    box-shadow: 4px 0 15px rgba(0, 0, 0, 0.1);
+    z-index: 1050;
+    transition: margin-left 0.3s ease;
+  }
+
+  .sidebar.collapsed {
+    margin-left: calc(var(--sidebar-width) * -1);
+  }
+
+  .sidebar-header {
+    padding: 15px 20px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .sidebar-logo {
+    width: 32px;
+    height: 32px;
+    background: var(--rt-primary);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+  }
+
+  .sidebar-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: 15px;
+    margin-bottom: 0;
+  }
+
+  .sidebar-subtitle {
+    font-size: 10px;
+    opacity: 0.7;
+  }
+
+  .sidebar-section {
+    padding: 15px;
+  }
+
+  .filter-group {
+    margin-bottom: 15px;
+  }
+
+  .filter-label {
+    display: block;
+    font-size: 11px;
+    margin-bottom: 5px;
+    color: #B8A692;
+  }
+
+  /* Floating Toggle Button */
+  .floating-toggle-btn {
+    position: absolute;
+    top: 15px;
+    left: 15px;
+    z-index: 1040;
+    width: 36px;
+    height: 36px;
+    background: var(--rt-primary);
+    color: white;
+    border: none;
+    border-radius: 6px;
+    box-shadow: 0 4px 10px rgba(61, 49, 36, 0.2);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .floating-toggle-btn:hover {
+    background: var(--rt-secondary);
+    transform: scale(1.05);
+  }
+
+  /* --- SELECT2 STYLING --- */
+  .select2-container--bootstrap-5 .select2-selection {
+    background-color: #fff !important;
+    border: 1px solid #ced4da !important;
+    color: #333 !important;
+    border-radius: 4px !important;
+    height: 34px !important;
+    display: flex !important;
+    align-items: center !important;
+    font-size: 13px;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
+  }
+
+  .select2-container--bootstrap-5 .select2-selection--single .select2-selection__rendered {
+    color: #333 !important;
+    margin-left: 5px;
+    font-weight: 500;
+  }
+
+  .select2-container--bootstrap-5 .select2-selection--single .select2-selection__placeholder {
+    color: #6c757d !important;
+  }
+
+  /* Sidebar Select2 Override */
+  .sidebar .select2-container--bootstrap-5 .select2-selection {
+    background-color: rgba(255, 255, 255, 0.1) !important;
+    border: 1px solid rgba(255, 255, 255, 0.2) !important;
+    color: #fff !important;
+    box-shadow: none;
+  }
+
+  .sidebar .select2-container--bootstrap-5 .select2-selection--single .select2-selection__rendered {
+    color: #fff !important;
+  }
+
+  .sidebar .select2-container--bootstrap-5 .select2-selection--single .select2-selection__placeholder {
+    color: rgba(255, 255, 255, 0.6) !important;
+  }
+
+  /* --- MAIN CONTENT --- */
+  .main-content {
+    flex-grow: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 10px;
+    background-color: var(--rt-bg-main);
+    transition: width 0.3s ease;
+    height: 100vh;
+    position: relative;
+  }
+
+  .page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+
+  .page-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--rt-text-primary);
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .page-title-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: rgba(224, 122, 95, 0.15);
+    color: var(--rt-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+  }
+
+  .btn-retro {
+    padding: 8px 15px;
+    border-radius: 6px;
+    font-weight: 600;
+    border: none;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+    font-size: 13px;
+    width: 100%;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .btn-retro-primary {
+    background: var(--rt-primary);
+    color: #fff;
+  }
+
+  .btn-retro-secondary {
+    background: #fff;
+    border: 1px solid var(--rt-border);
+    color: var(--rt-text-primary);
+    width: auto;
+    font-size: 12px;
+    padding: 6px 12px;
+  }
+
+  /* --- DATA TABLE & CARDS --- */
+  .card-retro {
+    background: #fff;
+    border-radius: 8px;
+    border: 1px solid var(--rt-border);
+    overflow: hidden;
+    margin-bottom: 15px;
+    box-shadow: 0 4px 10px rgba(61, 49, 36, 0.03);
+  }
+
+  .card-header-retro {
+    padding: 8px 15px;
+    border-bottom: 1px solid var(--rt-border);
+    background: rgba(224, 122, 95, 0.05);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .card-title-retro {
+    font-size: 14px;
+    font-weight: 700;
+    margin: 0;
+    color: var(--rt-text-primary);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .card-body-retro {
+    padding: 0;
+  }
+
+  .dataTables_wrapper {
+    padding: 0;
+  }
+
+  .table-responsive {
+    overflow-x: auto !important;
+    width: 100%;
+    margin: 0 !important;
+  }
+
+  table.dataTable {
+    width: 100% !important;
+    margin: 0 !important;
+    border-collapse: collapse !important;
+  }
+
+  /* Ensure header background spans fully */
+  .table-responsive {
+    overflow-x: auto !important;
+    position: relative;
+  }
+
+  table.dataTable thead th {
+    background: linear-gradient(180deg, #D4622C 0%, #3D3124 100%) !important;
+    color: #fff !important;
+    padding: 8px 10px !important;
+    font-size: 12px;
+    font-weight: 600;
+    border: none !important;
+    white-space: nowrap;
+    vertical-align: middle;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+    height: 35px;
+  }
+
+  table.dataTable tbody td {
+    padding: 5px 10px !important;
+    font-size: 13px;
+    border-bottom: 1px solid #f0f0f0;
+    vertical-align: middle;
+    color: #4a4a4a;
+    white-space: nowrap;
+  }
+
+  table.dataTable tbody tr:hover {
+    background-color: rgba(224, 122, 95, 0.08) !important;
+    transform: none !important;
+  }
+
+  /* --- STYLE NATIVE BUTTONS (Biến nút xám thành nút Retro) --- */
+  /* Wrapper nút export */
+  div.dt-buttons {
+    display: inline-flex;
+    gap: 5px;
+    margin-bottom: 5px;
+  }
+
+  /* Style chung cho nút */
+  button.dt-button {
+    background: #fff !important;
+    border: 1px solid var(--rt-border) !important;
+    color: var(--rt-text-primary) !important;
+    border-radius: 4px !important;
+    padding: 4px 10px !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
+    transition: all 0.2s;
+  }
+
+  button.dt-button:hover {
+    background: var(--rt-bg-card) !important;
+    border-color: var(--rt-text-secondary) !important;
+  }
+
+  /* Nút Excel: Màu Xanh lá Retro */
+  button.buttons-excel {
+    background: #4a7751 !important;
+    /* Xanh lá đậm */
+    color: #fff !important;
+    border: none !important;
+  }
+
+  button.buttons-excel:hover {
+    background: #3b5e40 !important;
+  }
+
+  /* Nút CSV: Màu Xanh Dương Retro */
+  button.buttons-csv {
+    background: #4a6c77 !important;
+    /* Xanh dương trầm */
+    color: #fff !important;
+    border: none !important;
+  }
+
+  button.buttons-csv:hover {
+    background: #3b5660 !important;
+  }
+
+  /* Spinner */
+  .spinner-modal .modal-content {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  .spinner-retro {
+    width: 60px;
+    height: 60px;
+    border: 5px solid rgba(224, 122, 95, 0.3);
+    border-top: 5px solid var(--rt-primary);
+    border-radius: 50%;
+    animation: spin 1.5s cubic-bezier(0.68, -0.55, 0.27, 1.55) infinite;
+    margin: 0 auto 15px;
+  }
+
+  @keyframes spin {
+    0% {
+      transform: rotate(0deg);
+    }
+
+    100% {
+      transform: rotate(360deg);
+    }
+  }
+
+  .loading-text {
+    text-align: center;
+    color: white;
+    margin-top: 10px;
+    font-weight: 600;
+    text-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+  }
+
+  #summaryHtml_table {
+    margin-bottom: 15px;
+  }
+
+  #summaryHtml_table table {
+    margin-bottom: 0px !important;
+  }
+
+  #summaryTable thead th {
+    background: linear-gradient(180deg, #D4622C 0%, #3D3124 100%) !important;
+    color: #fff !important;
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+
+  #summaryTable td {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+
+  #summaryTable tr#rowSummaryTotal td {
+    background: rgba(224, 122, 95, 0.1) !important;
+    color: #D4622C !important;
+    font-weight: bold;
+  }
+
+  .desktop-toggle-btn {
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: white;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  @media (max-width: 992px) {
+    .sidebar {
+      position: fixed;
+      left: -260px;
+    }
+
+    .sidebar.mobile-open {
+      left: 0;
+    }
+
+    .main-content {
+      margin-left: 0;
+      width: 100%;
+    }
+
+    .floating-toggle-btn {
+      display: none !important;
+    }
+  }
+</style>

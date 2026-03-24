@@ -1,0 +1,40 @@
+<!-- Template Container cho Bộ lọc Tổng hợp (Sẽ được JS di chuyển vào thanh toolbar) -->
+<div id="main_filter_container" class="d-none">
+  <div class="d-flex align-items-center gap-2" id="main_filters_inline">
+    <div style="width: 150px;">
+      <select class="form-select form-select-sm" name="filter_BU" id="filter_BU"
+        data-placeholder="Đơn vị (BU)"></select>
+    </div>
+    <div style="width: 150px;">
+      <select class="form-select form-select-sm" name="filter_phongBan" id="filter_phongBan"
+        data-placeholder="Phòng ban"></select>
+    </div>
+    <div style="width: 150px;">
+      <select class="form-select form-select-sm" name="filter_BoPhan" id="filter_BoPhan"
+        data-placeholder="Bộ phận"></select>
+    </div>
+    <div style="width: 150px;">
+      <select class="form-select form-select-sm" name="filter_TeamNhom" id="filter_TeamNhom"
+        data-placeholder="Team/Nhóm"></select>
+    </div>
+    <div style="width: 150px;">
+      <select class="form-select form-select-sm" name="filter_LineNS" id="filter_LineNS"
+        data-placeholder="Line NS"></select>
+    </div>
+    <div class="ms-1">
+      <a type="button" class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
+        href="https://script.google.com/macros/s/AKfycbxzUq35INCm1YlNBGc0M1WMDNYceG3zukrZDLvC3VKQAuWVOm5jeDo7Z5lPDiRMbBzzMw/exec"
+        target="_blank" style="font-size: 11px; white-space: nowrap;">
+        <i class="fas fa-sitemap"></i> Org Chart
+      </a>
+    </div>
+  </div>
+</div>
+
+<div id="errorMessage" style="color: var(--rt-primary); text-align: center; font-weight: 600; margin-bottom: 10px;">
+</div>
+
+<div class="table-responsive">
+  <table id="dataTableRep" class="table table-sm nowrap" style="width:100%;">
+  </table>
+</div>

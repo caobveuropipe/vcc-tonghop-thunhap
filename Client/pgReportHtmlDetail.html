@@ -1,0 +1,33 @@
+<!-- Template Container cho Bộ lọc (Sẽ được JS di chuyển vào thanh toolbar của bảng) -->
+<div id="detail_filter_container" class="d-none">
+    <div class="d-flex align-items-center gap-2" id="detail_filters_inline">
+        <div style="width: 150px;">
+            <select class="form-select form-select-sm" name="detail_filter_BU" id="detail_filter_BU"
+                data-placeholder="Đơn vị (BU)"></select>
+        </div>
+        <div style="width: 150px;">
+            <select class="form-select form-select-sm" name="detail_filter_phongBan" id="detail_filter_phongBan"
+                data-placeholder="Phòng ban"></select>
+        </div>
+        <div style="width: 150px;">
+            <select class="form-select form-select-sm" name="detail_filter_BoPhan" id="detail_filter_BoPhan"
+                data-placeholder="Bộ phận"></select>
+        </div>
+        <div style="width: 150px;">
+            <select class="form-select form-select-sm" name="detail_filter_TeamNhom" id="detail_filter_TeamNhom"
+                data-placeholder="Team/Nhóm"></select>
+        </div>
+        <div style="width: 150px;">
+            <select class="form-select form-select-sm" name="detail_filter_LineNS" id="detail_filter_LineNS"
+                data-placeholder="Line NS"></select>
+        </div>
+    </div>
+</div>
+
+<div id="detail_summaryHtml_table"></div>
+
+<div class="table-responsive">
+    <table id="dataTableDetailRep" class="table table-sm nowrap" style="width:100%">
+        <!-- Content injected by JS -->
+    </table>
+</div>

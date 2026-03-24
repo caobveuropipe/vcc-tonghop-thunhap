@@ -1,0 +1,1492 @@
+<!-- Libraries removed to prevent conflict with pgReportHtml.html -->
+
+
+<script>
+  /***** ============ COVERAGE CACHE THEO DẢI THÁNG (PER-KHOI) ============ *****/
+  // Lưu dải tháng đã fetch cho từng Khối: khoi -> { minYm, maxYm, ts }
+  const pgReportJs_coverageByKhoi = new Map();
+
+  // TTL optional: set null để không tự hết hạn; hoặc 5*60*1000 cho 5 phút.
+  const PGREPORTJS_TTL_MS = null;
+
+  // Dùng để chống "race condition" khi người dùng bấm liên tục
+  let pgReportJs_currentReqId = 0;
+  /***** ============ TIỆN ÍCH XỬ LÝ THÁNG ============ *****/
+  /**
+   * Chuyển chuỗi tháng về dạng số yyyymm để so sánh,
+   * hỗ trợ các định dạng:
+   *  - "Tm.yyyy" (vd: "T1.2025", "T12.2024")
+   *  - "Tháng m.yyyy", "m.yyyy", "m/yyyy", "mm-yyyy"
+   *  - "yyyy-mm", "yyyy/mm", "yyyy.mm", "yyyymm"
+   */
+  function pgReportJs_toYm(input) {
+    if (!input) return NaN;
+
+    // Chuẩn hoá chuỗi: bỏ khoảng trắng thừa, lowercase, thay .-/ bằng space
+    let s = String(input).trim().toLowerCase()
+      .replace(/[.\-\/]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    // Bỏ tiền tố tiếng Việt nếu có: "tháng", "t"
+    s = s.replace(/^(tháng|t)\s*/, '');
+
+    // Trường hợp "yyyymm" (liền nhau)
+    if (/^\d{6}$/.test(s)) {
+      const y = parseInt(s.slice(0, 4), 10);
+      const m = parseInt(s.slice(4), 10);
+      if (m >= 1 && m <= 12 && y >= 1900 && y <= 3000) return y * 100 + m;
+      return NaN;
+    }
+
+    const parts = s.split(' ');
+    if (parts.length !== 2) return NaN;
+
+    const a = parseInt(parts[0], 10);
+    const b = parseInt(parts[1], 10);
+    let y, m;
+
+    // Nhận diện "yyyy m" hoặc "m yyyy"
+    if (a > 1000 && b <= 12) { y = a; m = b; }
+    else if (b > 1000 && a <= 12) { y = b; m = a; }
+    else return NaN;
+
+    if (m < 1 || m > 12 || y < 1900 || y > 3000) return NaN;
+    return y * 100 + m;
+  }
+  function pgReportJs_isExpired(ts) {
+    return PGREPORTJS_TTL_MS != null && (Date.now() - ts) > PGREPORTJS_TTL_MS;
+  }
+
+
+  /**
+   * INITIALIZE FUNCTIONS ONLOAD
+   * */
+  window.addEventListener("load", pgReportJs_eventLoad, true);
+  window.addEventListener("beforeunload", falseState, true);
+
+  async function pgReportJs_eventLoad() {
+    $('#spinnerModal').modal('show');
+
+    createKhoiDropdown();
+    createTuThangDropdown();
+    createDenThangDropdown();
+
+    // Ẩn các nút khi load trang
+    if (document.getElementById("moBaoCaoChiTiet")) {
+      document.getElementById("moBaoCaoChiTiet").style.display = "none";
+    }
+    //document.getElementById("pgReportHtml_ViewTotal").style.display = "none";
+
+    // 1️⃣ Gán sự kiện click cho nút Execute
+    document.getElementById("pgReportHtml_ViewTotal").addEventListener("click", handleExecuteClick);
+
+    setTimeout(function () {
+      $('#spinnerModal').modal('hide');
+    }, 5000);
+  }
+
+  // 2️⃣ Hàm xử lý sự kiện
+  /***** ============ HANDLE CLICK VỚI LOGIC COVERAGE ============ *****/
+  async function handleExecuteClick() {
+    const khoi = document.getElementById("dropdownKhoi").value;
+    const from = document.getElementById("dropTuThang").value;
+    const to = document.getElementById("dropDenThang").value;
+
+    // 1) Validate cơ bản (giữ validateInputs nếu bạn đã có)
+    const errorMessage = typeof validateInputs === 'function'
+      ? validateInputs(khoi, from, to)
+      : null;
+
+    if (errorMessage) { displayError(errorMessage); return; }
+    hideError && hideError();
+
+    // 2) Chuẩn hoá tháng về số để so sánh
+    const selFromYm = pgReportJs_toYm(from);
+    const selToYm = pgReportJs_toYm(to);
+    if (isNaN(selFromYm) || isNaN(selToYm)) {
+      displayError && displayError("Định dạng tháng không hợp lệ (hỗ trợ: Tm.yyyy, m.yyyy, yyyy-mm, ...)");
+      return;
+    }
+
+    // Bảo đảm from <= to
+    const normFrom = Math.min(selFromYm, selToYm);
+    const normTo = Math.max(selFromYm, selToYm);
+
+    // 3) Lấy/kiểm tra coverage hiện có cho Khối
+    let cov = pgReportJs_coverageByKhoi.get(khoi);
+    const needFetch =
+      !cov ||
+      pgReportJs_isExpired(cov.ts) ||
+      normFrom < cov.minYm ||
+      normTo > cov.maxYm;
+
+    // 4) Chống bấm nhiều lần + spinner có điều kiện
+    const btn = document.getElementById('btnExecute');
+    if (btn) btn.disabled = true;
+
+    const reqId = ++pgReportJs_currentReqId;
+    try {
+      if (needFetch) {
+        // Chỉ fetch khi dải chọn vượt coverage hiện tại
+        $('#spinnerModal').modal('show');
+        await fetchData(); // pgReportJs_GetDetailData sẽ đọc selection hiện tại từ DOM
+
+        // Cập nhật coverage theo selection mới
+        pgReportJs_coverageByKhoi.set(khoi, {
+          minYm: normFrom,
+          maxYm: normTo,
+          ts: Date.now()
+        });
+      }
+
+      // Nếu không cần fetch: dữ liệu thô sẵn có; chỉ filter + render
+      if (reqId !== pgReportJs_currentReqId) return; // chống race nếu user bấm lại
+      pgReportJs_GetData();
+    } catch (e) {
+      console.error("Lỗi khi tải dữ liệu:", e);
+      displayError && displayError("Có lỗi xảy ra. Vui lòng thử lại.");
+    } finally {
+      $('#spinnerModal').modal('hide');
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  // 3️⃣ Hàm kiểm tra dữ liệu đầu vào
+  function validateInputs(dropdownKhoi, dropTuThang, dropDenThang) {
+    let errorMessage = "";
+    if (!dropdownKhoi) errorMessage += "Vui lòng chọn Khối.\n";
+    if (!dropTuThang && !dropDenThang) errorMessage += "Vui lòng chọn Tháng.\n";
+    return errorMessage;
+  }
+
+  // 4️⃣ Hàm hiển thị lỗi
+  function displayError(message) {
+    const errorElement = document.getElementById("error-message");
+    errorElement.innerText = message;
+    errorElement.style.display = "block";
+  }
+
+  // 5️⃣ Hàm ẩn lỗi
+  function hideError() {
+    document.getElementById("error-message").style.display = "none";
+  }
+
+  // 6️⃣ Hàm gọi dữ liệu
+  async function fetchData() {
+    await pgReportJs_GetDetailData();
+  }
+
+  /***** ============ (TÙY CHỌN) API RESET COVERAGE ============ *****/
+  // Gọi khi bạn clear dữ liệu thô hoặc thay đổi nguồn dữ liệu
+  function pgReportJs_resetCoverageForKhoi(khoi) {
+    pgReportJs_coverageByKhoi.delete(khoi);
+  }
+  function pgReportJs_resetAllCoverage() {
+    pgReportJs_coverageByKhoi.clear();
+  }
+
+  function createKhoiDropdown() {
+    // Gọi hàm Apps Script để lấy danh sách dropdown
+    google.script.run.withSuccessHandler(khoiDropdown).getDropListWithEmail();
+  }
+
+  function createTuThangDropdown() {
+    google.script.run.withSuccessHandler(tuThangDropDown).getDropdownList("Master!B2:B");
+  }
+  function createDenThangDropdown() {
+    google.script.run.withSuccessHandler(denThangDropDown).getDropdownList("Master!B2:B");
+  }
+
+
+  // Hàm để điền dữ liệu vào dropdown
+  function khoiDropdown(values) {
+    populateDropdown("dropdownKhoi", values);
+  }
+
+  function tuThangDropDown(values) {
+    populateDropdown("dropTuThang", values);
+  }
+  function denThangDropDown(values) {
+    populateDropdown("dropDenThang", values);
+  }
+
+
+  function populateDropdown(dropdownId, values) {
+    var $select = $('#' + dropdownId);
+    $select.empty();
+
+    // Option rỗng để kích hoạt Select2 Placeholder (Mờ)
+    $select.append('<option></option>');
+
+    // Thêm các giá trị dữ liệu
+    values.forEach(function (val) {
+      if (val) {
+        $select.append(new Option(val, val));
+      }
+    });
+
+    // Reset về null để hiện placeholder
+    $select.val(null).trigger('change');
+  }
+
+
+  function falseState() {
+    var dtTable = $('#dataTableRep').DataTable();
+    dtTable.state.clear(); //Clear State
+    dtTable.destroy(); //Destroy
+  }
+
+
+  /**
+   * GET ALL DATA
+   * */
+  let pgReportJs_DetaiFilterData_Cached = [];
+
+  function pgReportJs_FilterChiTietTheoThang() {
+    const dropTuThang = document.getElementById('dropTuThang').value;
+    const dropDenThang = document.getElementById('dropDenThang').value;
+
+    if (!dropTuThang && !dropDenThang) {
+      alert("Vui lòng chọn ít nhất một tháng!");
+      return;
+    }
+
+    // Danh sách các tháng trong chuỗi, ví dụ "01/2024;02/2024;03/2024"
+    const strThang = pgReportJs_getMonthsInRange(dropTuThang, dropDenThang); // Trả về chuỗi cách nhau bởi ;
+    const arrThang = strThang.split(";").map(s => s.trim());
+
+    // Giả sử tháng nằm ở cột thứ 0 trong pgReportJs_DetaiData_Cached
+    pgReportJs_DetaiFilterData_Cached = pgReportJs_DetaiData_Cached.filter(row => {
+      const thangValue = (row[0] || "").trim();
+      return arrThang.includes(thangValue);
+    });
+
+    //console.log("Dữ liệu chi tiết sau lọc theo tháng:", pgReportJs_DetaiFilterData_Cached);
+  }
+
+
+  function pgReportJs_GetData() {
+    if (document.getElementById("moBaoCaoChiTiet")) {
+      document.getElementById("moBaoCaoChiTiet").style.display = "block";
+    }
+
+    // Hủy DataTables nếu đã được khởi tạo
+    if ($.fn.DataTable.isDataTable('#dataTableDetailRep')) {
+      $('#dataTableDetailRep').DataTable().destroy();
+    }
+    if ($.fn.DataTable.isDataTable('#dataTableRep')) {
+      $('#dataTableRep').DataTable().destroy();
+    }
+    //LỌC DỮ LIỆU THEO THÁNG
+    pgReportJs_FilterChiTietTheoThang()
+
+    //TẠO CÁC DATA ĐỂ VẼ BẢNG
+    var datachitiet = pgReportJs_TongHopThuNhap_NS_TheoKyVaMaNS(pgReportJs_DetaiFilterData_Cached)
+    var data = pgReportJs_TongHopThuNhap_Total_JS(pgReportJs_DetaiFilterData_Cached)
+
+    //VẼ BẢNG CHI TIẾT
+    pgReportJs_taoBangChiTiet(datachitiet)
+
+    //VẼ BẢNG TỔNG HỢP
+
+    pgReportJs_taoBangTongHop(data);
+  }
+
+
+  function pgReportJs_getMonthsInRange(tuthang, denthang) {
+    if (!tuthang) return denthang || '';
+    if (!denthang) return tuthang;
+
+    var startParts = tuthang.split('.');
+    var endParts = denthang.split('.');
+
+    var startMonth = parseInt(startParts[0].substring(1));
+    var startYear = parseInt(startParts[1]);
+
+    var endMonth = parseInt(endParts[0].substring(1));
+    var endYear = parseInt(endParts[1]);
+
+    var months = [];
+
+    for (var year = startYear; year <= endYear; year++) {
+      var monthStart = (year === startYear) ? startMonth : 1;
+      var monthEnd = (year === endYear) ? endMonth : 12;
+
+      for (var month = monthStart; month <= monthEnd; month++) {
+        months.push(`T${month}.${year}`);
+      }
+    }
+
+    return months.join(';');
+  }
+
+
+
+  /**
+   * CREATE THE DATA TABLE
+   * */
+
+  function pgReportJs_taoBangTongHop(dataArray) {
+    const exportButton = $('#exportBaoCao');
+    if (!dataArray || !Array.isArray(dataArray)) {
+      console.error("Dữ liệu không hợp lệ!");
+      return;
+    }
+
+    // Lấy dòng tiêu đề từ mảng dữ liệu
+    var headers = dataArray[0]; // Dòng đầu tiên là tiêu đề
+
+    // Loại bỏ dòng tiêu đề khỏi mảng dữ liệu
+    dataArray = dataArray.slice(1);
+
+    // Hàm định dạng số (ngăn cách hàng nghìn và dấu thập phân)
+    function formatNumber(num) {
+      return num ? num.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) : "";
+    }
+
+    // Tạo bảng dữ liệu chính
+    var tableHtml = `<div><table class='table table-sm' style='font-size:0.9em; width: 100%; table-layout: auto;' id='dataTableRep'>` +
+      `<thead>` +
+      `<tr>` +
+
+      headers.map(header => `<th scope='col'>${header}</th>`).join("") +
+      `</tr></thead><tbody>`;
+
+    // Thêm dữ liệu vào bảng
+    dataArray.forEach((row, rowIndex) => {
+      if (row.length !== headers.length) {
+        console.warn(`Dòng ${rowIndex + 1} có số cột không khớp: ${row.length} so với ${headers.length}`);
+      }
+      tableHtml += `<tr data-row-index="${rowIndex}" data-params="${encodeURIComponent(JSON.stringify(row.slice(1, 6)))}">`;
+
+
+
+      row.forEach((cell, colIndex) => {
+        if (colIndex >= 6 && !isNaN(cell)) {
+          // Định dạng số cho các cột từ cột 5 trở đi
+          cell = formatNumber(parseFloat(cell));
+        }
+        tableHtml += `<td style="${colIndex >= 6 ? 'text-align: right;' : ''}">${cell || ""}</td>`;
+      });
+
+      tableHtml += `</tr>`;
+    });
+
+    tableHtml += `</tbody></table></div>`;
+
+    // Hiển thị bảng dữ liệu chính
+    var container = document.getElementById('dataTableRep');
+    if (container) {
+      container.innerHTML = tableHtml; // Gắn bảng vào container
+    } else {
+      console.error("Không tìm thấy phần tử có id 'dataTableRep'");
+      return;
+    }
+
+
+    // Hàm cập nhật bảng tổng hợp (summaryTableHtml)
+    function updateSummaryTable(filteredDataArray) {
+      const totalRow = filteredDataArray.map(column => column.total); // Lấy tổng của từng cột
+      const averageRow = filteredDataArray.map(column => column.average); // Lấy trung bình của từng cột
+
+      // Tạo bảng tổng hợp
+      const summaryTableHtml = `<div class='summary-container' style="margin-bottom: 10px;">
+              <table class='table table-sm' style='font-size:0.9em; width: 100%; table-layout: auto;' id="summaryTable">
+              <thead style="background-color: #f0f8ff;"> <!-- Thêm màu nền cho header -->
+              <tr id="summaryRow">
+              <th style="text-align: left;">Tiêu Chí</th>` +
+        headers.slice(6).map((header) =>
+          `<th style="text-align: center; background-color: #f0f8ff;">${header}</th>`).join("") +
+        `<th style="text-align: center; background-color: #f0f8ff;">Tổng TN</th> <!-- Thêm cột "Tổng TN" -->
+              </tr>
+              </thead>
+              <tbody style="background-color: #f0f8ff;"> <!-- Thêm màu nền cho nội dung -->
+              <tr id="rowSummaryAverage">
+              <td style="text-align: left; background-color: #f0f8ff;">Trung Bình</td>` +
+        averageRow.slice(5).map(cell =>
+          `<td style="text-align: right; background-color: #f0f8ff;">${formatNumber(cell)}</td>`).join("") +
+        `<td style="text-align: right; background-color: #f0f8ff;">${formatNumber(averageRow.slice(5).reduce((acc, val) => acc + val, 0))}</td> <!-- Tổng trung bình -->
+              </tr>
+              <tr id="rowSummaryTotal">
+              <td style="text-align: left; background-color: #f0f8ff;">Tổng</td>` +
+        totalRow.slice(5).map(cell =>
+          `<td style="text-align: right; background-color: #f0f8ff;">${formatNumber(cell)}</td>`).join("") +
+        `<td style="text-align: right; background-color: #f0f8ff;">${formatNumber(totalRow.slice(5).reduce((acc, val) => acc + val, 0))}</td> <!-- Tổng của các tổng -->
+              </tr>
+              </tbody>
+              </table>
+              </div>`;
+
+      const summaryContainer = document.getElementById('summaryHtml_table');
+      if (summaryContainer) {
+        summaryContainer.innerHTML = summaryTableHtml;
+
+        // Sau khi bảng đã được tạo, thêm cột "Total" cho từng dòng
+        const table = document.getElementById("summaryTable");
+        if (!table) return;
+
+        const rows = table.getElementsByTagName("tr");
+
+        // Duyệt qua tất cả các hàng và tính tổng từng dòng
+        for (let i = 1; i < rows.length; i++) {  // Bắt đầu từ hàng thứ 2 (vì hàng đầu tiên là tiêu đề)
+          const cells = rows[i].getElementsByTagName("td");
+          let total = 0;
+
+          // Bỏ qua 6 cột đầu tiên và cột "Total" (cột đầu tiên có index 0, 1, 2, 3, 4, 5 là các cột đầu tiên)
+          for (let j = 2; j < cells.length - 1; j++) {  // Bắt đầu từ cột thứ 7 (index 6) và bỏ qua cột "Total" ở cuối
+            const value = parseFloat(cells[j].innerText.replace(/,/g, ''));
+            if (!isNaN(value)) {
+              total += value;
+            }
+          }
+
+          // Cập nhật ô cột "Total" cuối dòng
+          const totalCell = cells[cells.length - 1];  // Lấy ô cuối cùng trong dòng
+          totalCell.innerText = formatNumber(total);  // Cập nhật giá trị tổng cho ô này
+
+          // Áp dụng định dạng cho cột "Total"
+          totalCell.style.fontWeight = 'bold';  // Chữ bôi đậm
+          totalCell.style.color = 'blue';  // Màu chữ xanh dương
+          totalCell.style.backgroundColor = '#f0f8ff';  // Màu nền nhạt (màu xanh dương nhạt)
+        }
+      } else {
+        console.error("Không tìm thấy phần tử có id 'summaryHtml_table'");
+      }
+    }
+
+
+    // Hàm định dạng số (thêm dấu phân cách hàng nghìn)
+    function formatNumber(num) {
+      return num.toLocaleString('en-US');
+    }
+    // Khởi tạo DataTable
+    $(document).ready(function () {
+      $('#dataTableRep').DataTable({
+        destroy: true,
+        responsive: false,
+        autoWidth: true,
+        stateSave: true,
+        //paging: false,
+        scrollX: false, // Tắt scrollX của DataTables để dùng scroll native
+        select: true,
+        ordering: true,
+        order: [
+          [1, 'asc'],
+          [2, 'asc'],
+          [3, 'asc'],
+        ],
+        pageLength: 10,
+        lengthMenu: [
+          [10, 25, 50, 100, -1],
+          ['10', '25', '50', '100', 'Tất cả']
+        ],
+        buttons: [
+          { extend: 'excel', className: 'btn-retro-success' },
+          { extend: 'csv', className: 'btn-retro-primary' }
+        ],
+        // FLUID LAYOUT: Length | Placeholder Filters | Buttons | Search
+        "dom": "<'d-flex flex-wrap align-items-center gap-2 mb-2' l <'#main-filter-placeholder'> B f >" +
+          "<'row'<'col-sm-12'tr>>" +
+          "<'row mt-3'<'col-md-5'i><'col-md-7 d-flex justify-content-end'p>>",
+        // Tùy chỉnh ngôn ngữ/thông tin trong dataTable
+        language: {
+          lengthMenu: "_MENU_ ",
+          zeroRecords: "Không tìm thấy",
+          info: "Hiển thị _START_ đến _END_ trong _TOTAL_ dòng",
+          infoEmpty: "Không có dữ liệu",
+          infoFiltered: "(lọc từ _MAX_ dòng)",
+          search: '<i class="fas fa-search"></i>:',
+          paginate: {
+            first: "Đầu",
+            previous: '<i class="fas fa-chevron-left"></i>',
+            next: '<i class="fas fa-chevron-right"></i>',
+            last: "Cuối"
+          }
+        },
+
+        columnDefs: [
+          {
+            targets: Array.from({ length: headers.length - 6 }, (_, i) => i + 6), // Bắt đầu từ cột thứ 6
+            className: 'all right-align',
+            render: function (data, type, row, meta) {
+              // Format số chỉ áp dụng cho kiểu 'display' hoặc 'filter'
+              if (type === 'display' || type === 'filter') {
+                return data.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ","); // Thêm dấu phẩy cho số
+              }
+              return data; // Trả về dữ liệu gốc nếu không phải 'display' hoặc 'filter'
+            }
+          },
+
+          {
+            targets: [0, 1, 2, 3, 4, 5],
+            className: 'left-align', // Căn lề trái cho cột đầu tiên và thứ hai
+            render: function (data, type, row) {
+              return data; // Trả về dữ liệu gốc cho cột đầu tiên và thứ hai
+            }
+          }
+        ],
+        footerCallback: function (row, data, start, end, display) {
+          const api = this.api();
+          const filteredDataArray = []; // Khai báo biến filteredDataArray ở đây
+
+          api.columns().every(function () {
+            const column = this;
+
+            // Kiểm tra nếu cột hiện tại là cột thứ 6 trở đi (index >= 5)
+            if (column.index() >= 1) {
+              const filteredData = api.column(column.index(), { search: 'applied' }).data();
+              if (filteredData.length > 0) {
+                const pageTotal = filteredData.reduce(function (a, b) {
+                  var num = parseFloat(b.replace(/,/g, '').replace('.', '.'));
+                  return isNaN(num) ? a : a + num;
+                }, 0);
+                const pageCount = filteredData.length;
+                const pageAverage = pageCount ? pageTotal / pageCount : 0;
+
+                filteredDataArray.push({
+                  data: filteredData.toArray(),
+                  total: pageTotal,
+                  average: Math.floor(pageAverage),
+                });
+              }
+            }
+          });
+
+          // Nhật ký để kiểm tra dữ liệu sau khi lọc
+          //console.log("Filtered Data Array:", filteredDataArray);
+
+          // Xử lý thêm giá trị trống nếu cần
+          const requiredColumns = headers.length - 1; // Số lượng cột thực tế
+          const currentColumns = filteredDataArray.length;
+
+          if (currentColumns < requiredColumns) {
+            const missingColumns = requiredColumns - currentColumns;
+            for (let i = 0; i < missingColumns; i++) {
+              filteredDataArray.push({ data: [], total: 0, average: 0 });
+            }
+          }
+
+          // Cập nhật bảng tổng hợp sau khi tính toán
+          updateSummaryTable(filteredDataArray);
+        },
+
+        initComplete: function () {
+          var table = $('#dataTableRep').DataTable();
+
+          // 1. INJECT FILTERS
+          $('#main_filters_inline').appendTo($('#main-filter-placeholder'));
+          $('#main_filter_container').remove();
+
+          // 2. CONFIG FILTERS
+          const columnMappings = {
+            2: '#filter_BU',
+            3: '#filter_phongBan',
+            4: '#filter_BoPhan',
+            5: '#filter_TeamNhom',
+            6: '#filter_LineNS'
+          };
+
+          const s2Config = {
+            theme: "bootstrap-5",
+            width: '150px', // Tăng kích thước theo yêu cầu
+            selectionCssClass: "select2--small",
+            dropdownCssClass: "select2--small",
+            allowClear: true
+          };
+
+          Object.keys(columnMappings).forEach(function (columnIdx) {
+            const column = table.column(columnIdx);
+            const select = $(columnMappings[columnIdx]);
+
+            // Xử lý sự kiện loc & clear
+            select.on('change select2:clear', function () {
+              var data = $(this).val();
+              if (data) {
+                var val = $.fn.dataTable.util.escapeRegex(data);
+                column.search('^' + val + '$', true, false).draw();
+              } else {
+                column.search('').draw();
+              }
+            });
+
+            // Populate Data
+            // Populate Data (Decode HTML)
+            var existing = new Set();
+            select.empty().append('<option></option>'); // THÊM OPTION TRỐNG ĐỂ HIỆN PLACEHOLDER
+
+            column.data().unique().sort().each(function (d) {
+              if (d) {
+                var txt = document.createElement("textarea");
+                txt.innerHTML = d;
+                var decoded = txt.value;
+
+                if (!existing.has(decoded)) {
+                  select.append(new Option(decoded, decoded));
+                  existing.add(decoded);
+                }
+              }
+            });
+
+            // Init Select2
+            if (typeof $.fn.select2 === 'function') {
+              select.select2({
+                ...s2Config,
+                placeholder: select.attr('data-placeholder') || "Chọn..."
+              }).val(null).trigger('change');
+            }
+          });
+
+          // Hiển thị/ẩn cột
+          const dropdown = document.getElementById('dropdownMenuClickableInside');
+          if (dropdown) {
+            dropdown.addEventListener('click', function (event) {
+              event.preventDefault();
+              if (event.target.classList.contains('dropdown-item')) {
+                let columnIdx = event.target.getAttribute('data-column');
+                if (columnIdx !== null && columnIdx !== undefined) {
+                  let column = table.column(columnIdx);
+                  column.visible(!column.visible());
+                } else {
+                  console.error("Invalid column index:", columnIdx);
+                }
+              }
+            });
+          } else {
+            console.error("Không tìm thấy phần tử với id 'dropdownMenuClickableInside'");
+          }
+
+          // Thêm chức năng xuất dữ liệu
+          var buttons = new $.fn.dataTable.Buttons(table, {
+            buttons: [
+              {
+                extend: 'excelHtml5',
+                title: 'BÁO CÁO TỔNG HỢP THU NHẬP',
+                filename: 'BÁO CÁO TỔNG HỢP THU NHẬP',
+                exportOptions: {
+                  orthogonal: 'export',
+                  columns: Array.from({ length: table.columns().count() }, (_, i) => i) // Tự động lấy số cột
+                }
+              },
+              {
+                extend: 'csvHtml5',
+                title: 'BÁO CÁO TỔNG HỢP THU NHẬP',
+                filename: 'BÁO CÁO TỔNG HỢP THU NHẬP',
+                exportOptions: {
+                  orthogonal: 'export',
+                  columns: Array.from({ length: table.columns().count() }, (_, i) => i) // Tự động lấy số cột
+                }
+              }
+            ]
+          }).container().appendTo($('#buttons'));
+
+          // Sự kiện kích hoạt nút xuất dữ liệu
+          $('#excelfull').on('click', function () {
+            table.button(0).trigger();
+          });
+
+          $('#csv').on('click', function () {
+            table.button(1).trigger();
+          });
+        },
+
+      });
+      // Gán sự kiện double click vào mỗi dòng
+      $('#dataTableRep tbody').on('dblclick', 'tr', function () {
+        const params = $(this).data('params');
+        if (params) {
+          const [param1, param2, param3, param4, param5] = JSON.parse(decodeURIComponent(params));
+          pgReportJs_XemChiTiet(param1, param2, param3, param4, param5);
+        }
+      });
+
+    });
+
+  }
+  //Đoạn code này dùng để tạo file download bằng Excel nếu số dòng dữ liệu quá lớn. Trong module này chưa dùng đến
+  function downloadExcel(dataArray) {
+    var wb = XLSX.utils.book_new();
+    var ws = XLSX.utils.aoa_to_sheet(dataArray);
+    XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
+    XLSX.writeFile(wb, "Data.xlsx");
+  }
+  function pgReportJs_ExportReport(dataArray) {
+    //console.log(dataArray);
+
+    if (!Array.isArray(dataArray)) {
+      console.error("Dữ liệu không phải là một mảng hoặc không tồn tại!");
+      $('#spinnerModal').modal('hide');
+      document.getElementById("message").innerHTML = "<p>Dữ liệu không hợp lệ!</p>";
+      return;
+    }
+
+    document.getElementById("message").innerHTML = "";
+    $('#spinnerModal').modal('hide');
+
+    var messageDiv = document.getElementById("message");
+    messageDiv.innerHTML = "<p>Đang tải tệp Excel...</p>";
+    // Ẩn thông báo sau 5 giây
+    setTimeout(function () {
+      messageDiv.innerHTML = "";
+    }, 5000);
+
+    // Gọi trực tiếp hàm downloadExcel để tải tệp tự động
+    downloadExcel(dataArray);
+  }
+  //ĐOẠN CODE DÙNG ĐỂ TẠO HÀM XEM CHI TIẾT
+
+  function pgReportJs_XemChiTiet(bU, phongBan, boPhan, teamNhom, lineNS) {
+    const buElement = document.getElementById("detail_filter_BU");
+    const phongBanElement = document.getElementById("detail_filter_phongBan");
+    const boPhanElement = document.getElementById("detail_filter_BoPhan");
+    const teamNhomElement = document.getElementById("detail_filter_TeamNhom");
+    const lineNSElement = document.getElementById("detail_filter_LineNS");
+
+    if (buElement) {
+      buElement.value = bU; // Gán giá trị BU
+      $(buElement).trigger('change'); // Kích hoạt sự kiện change
+      //buElement.setAttribute("disabled", true); // Vô hiệu hóa
+    }
+
+    if (phongBanElement) {
+      phongBanElement.value = phongBan; // Gán giá trị Phòng ban
+      $(phongBanElement).trigger('change'); // Kích hoạt sự kiện change
+      //phongBanElement.setAttribute("disabled", true); // Vô hiệu hóa
+    }
+
+    if (boPhanElement) {
+      boPhanElement.value = boPhan; // Gán giá trị Bộ phận
+      $(boPhanElement).trigger('change'); // Kích hoạt sự kiện change
+      //boPhanElement.setAttribute("disabled", true); // Vô hiệu hóa
+    }
+
+    if (teamNhomElement) {
+      teamNhomElement.value = teamNhom; // Gán giá trị Team/Nhóm
+      $(teamNhomElement).trigger('change'); // Kích hoạt sự kiện change
+      //teamNhomElement.setAttribute("disabled", true); // Vô hiệu hóa
+    }
+    if (lineNSElement) {
+      lineNSElement.value = lineNS; // Gán giá trị LineNS
+      $(lineNSElement).trigger('change'); // Kích hoạt sự kiện change
+      //lineNSElement.setAttribute("disabled", true); // Vô hiệu hóa
+    }
+
+    // Hiển thị modal (nếu cần thiết)
+    showModalWithFixedTable('#deatail_ReportModal', '#dataTableDetailRep');
+  }
+  function pgReportJs_showBCchiTiet() {
+    // Hiển thị modal (nếu cần thiết)
+    showModalWithFixedTable('#deatail_ReportModal', '#dataTableDetailRep');
+  }
+
+  //ĐOẠN CODE DÙNG TẠO BẢNG CHI TIẾT
+  let pgReportJs_DetaiData_Cached = null;
+
+  function pgReportJs_GetDetailData() {
+    return new Promise((resolve, reject) => {
+      $('#spinnerModal').modal('show');
+      document.getElementById('dataTableDetailRep').innerHTML = "";
+      document.getElementById('dataTableRep').innerHTML = "";
+
+      if ($.fn.DataTable.isDataTable('#dataTableDetailRep')) {
+        $('#dataTableDetailRep').DataTable().destroy();
+      }
+      if ($.fn.DataTable.isDataTable('#dataTableRep')) {
+        $('#dataTableRep').DataTable().destroy();
+      }
+
+      const strKhoi = document.getElementById('dropdownKhoi').value;
+      const dropTuThang = document.getElementById('dropTuThang').value;
+      const dropDenThang = document.getElementById('dropDenThang').value;
+      const strThang = pgReportJs_getMonthsInRange(dropTuThang, dropDenThang);
+
+      //console.log("Khối: " + strKhoi + "; Tháng: " + strThang);
+
+      if (!strKhoi || (!dropTuThang && !dropDenThang)) {
+        alert('Vui lòng chọn đầy đủ thông tin!');
+        $('#spinnerModal').modal('hide');
+        reject('Thông tin đầu vào không hợp lệ');
+        return;
+      }
+
+      // === BƯỚC 1: Chạy Quick Debug trước ===
+      console.log("[CLIENT] === STEP 1: RUNNING QUICK DEBUG ===");
+      google.script.run
+        .withSuccessHandler((debugResult) => {
+          console.log("[CLIENT] === QUICK DEBUG RESULT ===");
+          console.log("[CLIENT] LibLink:", debugResult.checks?.LibLink);
+          console.log("[CLIENT] userEmail:", debugResult.checks?.userEmail);
+          console.log("[CLIENT] phanquyenId:", debugResult.checks?.phanquyenId);
+          console.log("[CLIENT] phanquyenFile:", debugResult.checks?.phanquyenFile);
+          console.log("[CLIENT] strPhanQuyen:", debugResult.checks?.strPhanQuyen);
+          console.log("[CLIENT] Full debug:", JSON.stringify(debugResult, null, 2));
+
+          // Kiểm tra lỗi nghiêm trọng
+          if (debugResult.checks?.LibLink === "UNDEFINED") {
+            alert("LỖI: LibLink không được định nghĩa. Kiểm tra thư viện đã được liên kết trong Apps Script chưa.");
+            $('#spinnerModal').modal('hide');
+            reject("LibLink undefined");
+            return;
+          }
+
+          if (debugResult.checks?.phanquyenFile?.startsWith("ERROR")) {
+            alert("LỖI: Không thể mở file phân quyền. Chi tiết: " + debugResult.checks.phanquyenFile);
+            $('#spinnerModal').modal('hide');
+            reject("Cannot open phanquyen file");
+            return;
+          }
+
+          // Tiếp tục gọi hàm chính
+          callMainFunction();
+        })
+        .withFailureHandler((debugError) => {
+          console.error("[CLIENT] QUICK DEBUG FAILED:", debugError);
+          // Vẫn thử gọi hàm chính
+          callMainFunction();
+        })
+        .pgHieuSuat_QuickDebug();
+
+      // Hàm gọi API chính
+      function callMainFunction() {
+        console.log("[CLIENT] === STEP 2: CALLING MAIN FUNCTION ===");
+        console.log("[CLIENT] Params - strKhoi:", strKhoi, ", strThang:", strThang);
+
+        google.script.run
+          .withSuccessHandler((result) => {
+            // === DEBUG LOG - HIỂN THỊ TRÊN BROWSER CONSOLE ===
+            console.log("========== CLIENT DEBUG - pgHieuSuat_GetDataChiTiet RESULT ==========");
+            console.log("[CLIENT] Full result object:", result);
+
+            if (result && result.debug) {
+              console.log("[CLIENT] DEBUG INFO từ server:");
+              console.log("  - strKhoi:", result.debug.strKhoi);
+              console.log("  - khoiSel:", result.debug.khoiSel);
+              console.log("  - strThang:", result.debug.strThang);
+              console.log("  - yearsSet:", result.debug.yearsSet);
+              console.log("  - phanQuyen:", result.debug.phanQuyen);
+              console.log("  - dataTeamTheoThang_Length:", result.debug.dataTeamTheoThang_Length);
+              console.log("  - dataLuongTarget_Length:", result.debug.dataLuongTarget_Length);
+              console.log("  - result_Length:", result.debug.result_Length);
+              if (result.debug.skipReasons) {
+                console.log("  - skipReasons:", result.debug.skipReasons);
+              }
+            } else {
+              console.warn("[CLIENT] Không có dữ liệu DEBUG. Result:", result);
+            }
+            // === END DEBUG LOG ===
+
+            if (!result || !result.result) {
+              console.error("[CLIENT] Dữ liệu trả về null hoặc không đúng định dạng:", result);
+              alert("Không có dữ liệu trả về. Vui lòng kiểm tra lại bộ lọc hoặc thử lại sau.");
+              reject("No data");
+              return;
+            }
+
+            // Kiểm tra nếu result.result chỉ có header (length = 1)
+            if (result.result.length <= 1) {
+              console.warn("[CLIENT] Chỉ có header, không có dữ liệu thực!");
+              console.warn("[CLIENT] Có thể do: 1) Email không có phân quyền cho Khối này, 2) Không có dữ liệu trong khoảng tháng đã chọn");
+              alert("Không có dữ liệu cho bộ lọc đã chọn. Vui lòng kiểm tra phân quyền hoặc chọn khoảng thời gian khác.");
+              reject("No data rows");
+              return;
+            }
+
+            pgReportJs_DetaiData_Cached = result.result || [];
+
+            console.log("[CLIENT] Data result rows:", pgReportJs_DetaiData_Cached.length);
+
+            pgReportJs_TongHopThuNhap_NS(pgReportJs_DetaiData_Cached);
+            pgReportJs_TongHopThuNhap_Total_JS(pgReportJs_DetaiData_Cached);
+
+            $('#spinnerModal').modal('hide');
+            document.getElementById("pgReportHtml_ViewTotal").style.display = "inline-block";
+
+            console.log("[CLIENT] Dữ liệu đã được load thành công!");
+            resolve();  // báo thành công cho Promise
+          })
+          .withFailureHandler((error) => {
+            console.error('[CLIENT] Error from server:', error);
+            alert('Đã xảy ra lỗi khi lấy dữ liệu. Vui lòng thử lại.');
+            $('#spinnerModal').modal('hide');
+            reject(error); // báo lỗi cho Promise
+          })
+          .pgHieuSuat_GetDataChiTiet(strKhoi, strThang);
+      }
+    });
+  }
+
+
+  let pgReportJs_DetaiResult_Cached = [];
+
+  function pgReportJs_TongHopThuNhap_NS(result) {
+    const summary = {};
+    const allLoaiThuNhap = new Set();
+
+    // Kiểm tra result tồn tại và là mảng trước khi sử dụng
+    if (result && Array.isArray(result)) {
+      result.forEach(row => {
+        const kyNghiemThu = row[0];
+        const khoi = row[1];
+        const bu = row[2] || "Không có BU";
+        const phongBan = row[3] || "Không có Phòng ban";
+        const boPhan = row[4] || "Không có BP";
+        const teamNhom = row[5] || "Không có nhóm";
+        const lineNS = row[6] || "Không có line";
+        const maNhanSu = row[7];
+        const hoVaTen = row[8];
+        const loaiThuNhap = row[9];
+        let soTien = parseFloat(row[10]);
+
+        if (isNaN(soTien)) soTien = 0;
+        if (loaiThuNhap) allLoaiThuNhap.add(loaiThuNhap);
+
+        // Tạo cấu trúc lồng
+        summary[kyNghiemThu] ??= {};
+        summary[kyNghiemThu][khoi] ??= {};
+        summary[kyNghiemThu][khoi][bu] ??= {};
+        summary[kyNghiemThu][khoi][bu][phongBan] ??= {};
+        summary[kyNghiemThu][khoi][bu][phongBan][boPhan] ??= {};
+        summary[kyNghiemThu][khoi][bu][phongBan][boPhan][teamNhom] ??= {};
+        summary[kyNghiemThu][khoi][bu][phongBan][boPhan][teamNhom][lineNS] ??= {};
+        summary[kyNghiemThu][khoi][bu][phongBan][boPhan][teamNhom][lineNS][maNhanSu] ??= {
+          hoVaTen: hoVaTen,
+          loaiThuNhap: {}
+        };
+
+        const thuNhapObj = summary[kyNghiemThu][khoi][bu][phongBan][boPhan][teamNhom][lineNS][maNhanSu].loaiThuNhap;
+        thuNhapObj[loaiThuNhap] = (thuNhapObj[loaiThuNhap] || 0) + soTien;
+      });
+    } else {
+      console.error("Lỗi: 'result' không tồn tại hoặc không phải mảng");
+      // Xử lý tình huống result không hợp lệ tại đây nếu cần
+    }
+
+    //const loaiThuNhapColumns = Array.from(allLoaiThuNhap).sort();
+    const preferredOrder = ["Lương target", "Lương CĐ"];
+    const otherLoaiThuNhap = Array.from(allLoaiThuNhap).filter(
+      loai => !preferredOrder.includes(loai)
+    ).sort(); // hoặc bỏ `.sort()` nếu muốn giữ nguyên thứ tự phát sinh
+
+    const loaiThuNhapColumns = preferredOrder.concat(otherLoaiThuNhap);
+
+    const output = [
+      ["KỲ NGHIỆM THU", "KHỐI", "BU", "PHÒNG BAN", "BỘ PHẬN", "TEAM/NHÓM", "LINE NS", "MÃ NHÂN SỰ", "HỌ VÀ TÊN"].concat(loaiThuNhapColumns)
+    ];
+
+    for (const ky in summary) {
+      for (const k of Object.keys(summary[ky])) {
+        for (const b of Object.keys(summary[ky][k])) {
+          for (const pb of Object.keys(summary[ky][k][b])) {
+            for (const bp of Object.keys(summary[ky][k][b][pb])) {
+              for (const t of Object.keys(summary[ky][k][b][pb][bp])) {
+                for (const l of Object.keys(summary[ky][k][b][pb][bp][t])) {
+                  for (const ma of Object.keys(summary[ky][k][b][pb][bp][t][l])) {
+                    const ns = summary[ky][k][b][pb][bp][t][l][ma];
+                    const row = [ky, k, b, pb, bp, t, l, ma, ns.hoVaTen];
+                    /*loaiThuNhapColumns.forEach(loai => {
+                      row.push(ns.loaiThuNhap[loai] || 0);
+                    });*/
+                    if (Array.isArray(loaiThuNhapColumns)) {
+                      loaiThuNhapColumns.forEach(loai => {
+                        const soTien = ns?.loaiThuNhap?.[loai] ?? 0;
+                        row.push(soTien);
+                      });
+                    }
+                    output.push(row);
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    pgReportJs_DetaiResult_Cached = output;
+  }
+
+  let pgReportJs_TotalResult_Cached = null;
+  function pgReportJs_TongHopThuNhap_Total_JS(result) {
+    const summary = {};
+    const allLoaiThuNhap = new Set();
+
+    result.forEach(function (row) {
+      const khoi = row[1];
+      const bu = row[2] || "Không có BU";
+      const phongBan = row[3] || "Không có Phòng ban";
+      const boPhan = row[4] || "Không có BP";
+      const teamNhom = row[5] || "Không có phân nhóm";
+      const lineNS = row[6] || "Không có line";
+      const loaiThuNhap = row[9];
+      let soTien = parseFloat(row[10]);
+      if (isNaN(soTien)) soTien = 0;
+
+      if (loaiThuNhap) allLoaiThuNhap.add(loaiThuNhap);
+
+      if (!summary[khoi]) summary[khoi] = {};
+      if (!summary[khoi][bu]) summary[khoi][bu] = {};
+      if (!summary[khoi][bu][phongBan]) summary[khoi][bu][phongBan] = {};
+      if (!summary[khoi][bu][phongBan][boPhan]) summary[khoi][bu][phongBan][boPhan] = {};
+      if (!summary[khoi][bu][phongBan][boPhan][teamNhom]) summary[khoi][bu][phongBan][boPhan][teamNhom] = {};
+      if (!summary[khoi][bu][phongBan][boPhan][teamNhom][lineNS]) summary[khoi][bu][phongBan][boPhan][teamNhom][lineNS] = {};
+
+      const thuNhapObj = summary[khoi][bu][phongBan][boPhan][teamNhom][lineNS];
+      if (!thuNhapObj[loaiThuNhap]) thuNhapObj[loaiThuNhap] = 0;
+      thuNhapObj[loaiThuNhap] += soTien;
+    });
+
+    // Sắp xếp loại thu nhập theo thứ tự ưu tiên
+    const preferredOrder = ["Lương target", "Lương CĐ"];
+    const otherLoaiThuNhap = Array.from(allLoaiThuNhap).filter(
+      loai => !preferredOrder.includes(loai)
+    ).sort();
+
+    const loaiThuNhapColumns = preferredOrder.concat(otherLoaiThuNhap);
+
+    // Tạo tiêu đề
+    const output = [
+      ["KHỐI", "BU", "PHÒNG BAN", "BỘ PHẬN", "TEAM/NHÓM", "LINE NS"].concat(loaiThuNhapColumns)
+    ];
+
+    // Tạo các dòng dữ liệu tổng hợp
+    for (const khoi in summary) {
+      for (const bu in summary[khoi]) {
+        for (const phongBan in summary[khoi][bu]) {
+          for (const boPhan in summary[khoi][bu][phongBan]) {
+            for (const teamNhom in summary[khoi][bu][phongBan][boPhan]) {
+              for (const lineNS in summary[khoi][bu][phongBan][boPhan][teamNhom]) {
+                const row = [khoi, bu, phongBan, boPhan, teamNhom, lineNS];
+                const thuNhapObj = summary[khoi][bu][phongBan][boPhan][teamNhom][lineNS];
+                loaiThuNhapColumns.forEach(loai => {
+                  row.push(thuNhapObj[loai] || 0);
+                });
+                output.push(row);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Gán vào cached
+    pgReportJs_TotalResult_Cached = output;
+    return output
+  }
+  function pgReportJs_TongHopThuNhap_NS_TheoKyVaMaNS(data) {
+    const summary = {};
+    const allLoaiThuNhap = new Set();
+
+    data.forEach(row => {
+      //const kyNghiemThu = row[0]; // KỲ NGHIỆM THU
+      const kyNghiemThu = row[0].replace(/T(\d)\./, 'T0$1.');
+      const khoi = row[1];
+      const bu = row[2] || "Không có BU";
+      const phongBan = row[3] || "Không có Phòng ban";
+      const boPhan = row[4] || "Không có BP";
+      const teamNhom = row[5] || "Không có nhóm";
+      const lineNS = row[6] || "Không có line";
+      const maNhanSu = row[7];
+      const hoVaTen = row[8];
+      const loaiThuNhap = row[9];
+      let soTien = parseFloat(row[10]);
+      if (isNaN(soTien)) soTien = 0;
+
+      if (loaiThuNhap) allLoaiThuNhap.add(loaiThuNhap);
+
+      // Gộp theo: Kỳ nghiệm thu → Mã nhân sự
+      summary[kyNghiemThu] = summary[kyNghiemThu] || {};
+      summary[kyNghiemThu][maNhanSu] = summary[kyNghiemThu][maNhanSu] || {
+        hoVaTen, khoi, bu, phongBan, boPhan, teamNhom, lineNS, loaiThuNhap: {}
+      };
+      const nsObj = summary[kyNghiemThu][maNhanSu];
+      nsObj.loaiThuNhap[loaiThuNhap] = (nsObj.loaiThuNhap[loaiThuNhap] || 0) + soTien;
+    });
+
+    //const loaiThuNhapColumns = Array.from(allLoaiThuNhap).sort();
+    const allThuNhapArray = Array.from(allLoaiThuNhap);
+
+    // Tách và sắp xếp thủ công theo yêu cầu
+    const orderedColumns = [];
+
+    // Ưu tiên 2 loại này đầu tiên nếu có
+    if (allThuNhapArray.includes("Lương target")) orderedColumns.push("Lương target");
+    if (allThuNhapArray.includes("Lương CĐ")) orderedColumns.push("Lương CĐ");
+
+    // Lấy các loại còn lại (không phải 2 loại trên)
+    const remaining = allThuNhapArray.filter(
+      item => item !== "Lương target" && item !== "Lương CĐ"
+    ).sort(); // có thể giữ nguyên hoặc .sort() tùy bạn
+
+    // Ghép lại
+    const loaiThuNhapColumns = orderedColumns.concat(remaining);
+
+
+    const output = [
+      ["KỲ NGHIỆM THU", "MÃ NHÂN SỰ", "HỌ VÀ TÊN", "KHỐI", "BU", "PHÒNG BAN", "BỘ PHẬN", "TEAM/NHÓM", "LINE NS"]
+        .concat(loaiThuNhapColumns)
+    ];
+
+    for (const ky in summary) {
+      for (const ma in summary[ky]) {
+        const ns = summary[ky][ma];
+        const row = [
+          ky, ma, ns.hoVaTen, ns.khoi, ns.bu, ns.phongBan, ns.boPhan, ns.teamNhom, ns.lineNS
+        ];
+        loaiThuNhapColumns.forEach(loai => {
+          row.push(ns.loaiThuNhap[loai] || 0);
+        });
+        output.push(row);
+      }
+    }
+
+    return output;
+  }
+  function pgReportJs_taoBangChiTiet(dataArray) {
+    const exportButton = $('#exportBaoCao2');
+    if (!dataArray || !Array.isArray(dataArray)) {
+      console.error("Dữ liệu không hợp lệ!");
+      return;
+    }
+
+    // Lấy dòng tiêu đề từ mảng dữ liệu
+    var headers = dataArray[0]; // Dòng đầu tiên là tiêu đề
+
+    // Loại bỏ dòng tiêu đề khỏi mảng dữ liệu
+    dataArray = dataArray.slice(1);
+
+    // Hàm định dạng số (ngăn cách hàng nghìn và dấu thập phân)
+    function formatNumber(num) {
+      return num ? num.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) : "";
+    }
+
+    // Tạo bảng dữ liệu chính
+    var tableHtml = `<div><table class='table table-sm nowrap' style='font-size:0.9em; width: 100%;' id='dataTableDetailRep'>` +
+      `<thead>` +
+      `<tr>` +
+      headers.map(header => `<th scope='col'>${header}</th>`).join("") +
+      `</tr></thead><tbody>`;
+
+    // Thêm dữ liệu vào bảng
+    dataArray.forEach((row, rowIndex) => {
+      if (row.length !== headers.length) {
+        console.warn(`Dòng ${rowIndex + 1} có số cột không khớp: ${row.length} so với ${headers.length}`);
+        // Thêm cột trống vào nếu số cột không khớp
+        while (row.length < headers.length) {
+          row.push("");
+        }
+      }
+      tableHtml += `<tr>`;
+
+      row.forEach((cell, colIndex) => {
+        if (colIndex >= 9 && !isNaN(cell)) {
+          // Định dạng số cho các cột từ cột 9 trở đi
+          cell = formatNumber(parseFloat(cell));
+        }
+        tableHtml += `<td style="${colIndex >= 9 ? 'text-align: right;' : ''}">${cell || ""}</td>`;
+      });
+
+      tableHtml += `</tr>`;
+    });
+
+    tableHtml += `</tbody></table></div>`;
+
+    // Hiển thị bảng dữ liệu chính
+    var container = document.getElementById('dataTableDetailRep');
+    if (container) {
+      container.innerHTML = tableHtml; // Gắn bảng vào container
+    } else {
+      console.error("Không tìm thấy phần tử có id 'dataTableDetailRep'");
+      return;
+    }
+
+    // Khởi tạo DataTable
+    $(document).ready(function () {
+      $('#dataTableDetailRep').DataTable({
+        destroy: true,
+        responsive: false,
+        scrollX: false,      // Tắt scrollX của DataTables để tránh lệch header
+        scrollCollapse: true,
+        autoWidth: true,     // Bật lại autoWidth
+        stateSave: true,
+        select: true,
+        ordering: true,
+        order: [
+          [1, 'asc'],
+          [2, 'asc'],
+          [3, 'asc'],
+        ],
+        pageLength: 10,
+        lengthMenu: [
+          [10, 25, 50, 100, -1],
+          ['10', '25', '50', '100', 'Tất cả']
+        ],
+        buttons: [
+          { extend: 'excel', className: 'btn-retro-success' },
+          { extend: 'csv', className: 'btn-retro-primary' }
+        ],
+        // FLUID LAYOUT: Length | Placeholder Filters | Buttons | Search
+        "dom": "<'d-flex flex-wrap align-items-center gap-2 mb-2' l <'#detail-filter-placeholder'> B f >" +
+          "<'row'<'col-sm-12'tr>>" +
+          "<'row mt-3'<'col-md-5'i><'col-md-7 d-flex justify-content-end'p>>",
+        language: {
+          lengthMenu: "_MENU_ ",
+          zeroRecords: "Không tìm thấy",
+          info: "Hiển thị _START_ đến _END_ trong _TOTAL_ dòng",
+          infoEmpty: "Không có dữ liệu",
+          infoFiltered: "(lọc từ _MAX_ dòng)",
+          search: '<i class="fas fa-search"></i>:',
+          paginate: {
+            first: "Đầu",
+            previous: '<i class="fas fa-chevron-left"></i>',
+            next: '<i class="fas fa-chevron-right"></i>',
+            last: "Cuối"
+          }
+        },
+        columnDefs: [
+          {
+            targets: Array.from({ length: headers.length - 10 }, (_, i) => i + 10),
+            className: 'all right-align',
+            render: function (data, type, row, meta) {
+              if (type === 'display' || type === 'filter') {
+                return data.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+              }
+              return data;
+            }
+          },
+          {
+            targets: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+            className: 'left-align',
+            render: function (data, type, row) {
+              return data;
+            }
+          }
+        ],
+        initComplete: function () {
+          var table = $('#dataTableDetailRep').DataTable();
+
+          // 1. INJECT FILTERS
+          $('#detail_filters_inline').appendTo($('#detail-filter-placeholder'));
+          $('#detail_filter_container').remove();
+
+          // 2. CONFIG FILTER LOGIC
+          const columnMappings = {
+            4: '#detail_filter_BU',
+            5: '#detail_filter_phongBan',
+            6: '#detail_filter_BoPhan',
+            7: '#detail_filter_TeamNhom',
+            8: '#detail_filter_LineNS'
+          };
+
+          const s2Config = {
+            theme: "bootstrap-5",
+            width: '150px', // Tăng kích thước theo yêu cầu
+            selectionCssClass: "select2--small",
+            dropdownCssClass: "select2--small",
+            allowClear: true,
+            dropdownParent: $('#deatail_ReportModal')
+          };
+
+          Object.keys(columnMappings).forEach(function (columnIdx) {
+            const column = table.column(columnIdx);
+            const select = $(columnMappings[columnIdx]);
+
+            select.on('change select2:clear', function () {
+              var data = $(this).val();
+              if (data) {
+                var val = $.fn.dataTable.util.escapeRegex(data);
+                column.search('^' + val + '$', true, false).draw();
+              } else {
+                column.search('').draw();
+              }
+            });
+
+            // Populate Data (Decode HTML)
+            var existing = new Set();
+            select.empty().append('<option></option>');
+
+            column.data().unique().sort().each(function (d) {
+              if (d) {
+                var txt = document.createElement("textarea");
+                txt.innerHTML = d;
+                var decoded = txt.value;
+
+                if (!existing.has(decoded)) {
+                  select.append(new Option(decoded, decoded));
+                  existing.add(decoded);
+                }
+              }
+            });
+
+            // Init Select2 AFTER populating and showing in DOM
+            if (typeof $.fn.select2 === 'function') {
+              select.select2({
+                ...s2Config,
+                placeholder: select.attr('data-placeholder') || "Chọn..."
+              }).val(null).trigger('change');
+            }
+          });
+
+          // Logic Multi Search
+          $('#applyMultiSearch').on('click', function () {
+            var searchValues = $('#multiSearchInput').val().split(/[;, ]+/).map(v => v.trim()).filter(v => v);
+            var searchRegex = searchValues.length > 0 ? searchValues.join('|') : '';
+            table.column(1).search(searchRegex, true, false).draw();
+          });
+        },
+      });
+    });
+  }
+
+  function onFailure(error) {
+    console.log('LỖI: ' + error.message);
+  }
+
+
+  //Phân quyền
+  // JavaScript code to check user permission and hide the "Add New" button if necessary
+  google.script.run.withSuccessHandler(function (userPermission) {
+    var excuteBtn = document.getElementById('execute');
+    var exportRepBtn = document.getElementById('exportRep');
+    // Nếu người dùng không có quyền thêm mới
+    if (userPermission !== 'On') {
+
+      // Vô hiệu hóa nút "Thêm mới"
+      excuteBtn.disabled = true;
+      // Thêm lớp CSS để thay đổi giao diện nút
+      excuteBtn.classList.add('disabled-button');
+
+      exportRepBtn.disabled = true;
+      // Thêm lớp CSS để thay đổi giao diện nút
+      exportRepBtn.classList.add('disabled-button');
+    }
+  }).pgReport_getUserPermissionReport();
+
+
+  //Reset filter khi đóng modal
+  function resetAllFilters() {
+    $('#deatail_ReportModal').on('hidden.bs.modal', function () {
+      const selectors = [
+        "#detail_filter_BU",
+        "#detail_filter_phongBan",
+        "#detail_filter_BoPhan",
+        "#detail_filter_TeamNhom",
+        "#detail_filter_LineNS"
+      ];
+
+      selectors.forEach(selector => {
+        const $select = $(selector);
+        const title = $select.attr("title") || "Chọn giá trị";
+
+        if ($select.find(`option[value=""]`).length === 0) {
+          $select.prepend(`<option value="">${title}</option>`);
+        }
+
+        $select.val("").trigger("change");
+      });
+
+      const table = $('#dataTableDetailRep').DataTable();
+      table.search('');
+      table.columns().search('');
+      table.page.len(10);
+      table.page('first').draw('page');
+
+      // Gỡ listener sau khi xong để tránh bị trigger nhiều lần
+      $('#deatail_ReportModal').off('hidden.bs.modal');
+    });
+
+    $('#deatail_ReportModal').modal('hide');
+  }
+
+  function showModalWithFixedTable(modalSelector, tableSelector) {
+    var modal = $(modalSelector);
+    var table = $(tableSelector).DataTable();
+
+    // Ẩn modal trước khi điều chỉnh (nếu cần)
+    modal.modal('hide');
+
+    modal.on('shown.bs.modal', function () {
+      // Điều chỉnh nhiều lần để đảm bảo
+      table.columns.adjust();
+      table.responsive.recalc();
+      table.draw();
+
+      // Thêm delay để đảm bảo transition modal hoàn tất
+      setTimeout(function () {
+        table.columns.adjust().draw();
+      }, 250);
+    });
+
+    modal.modal('show');
+  }
+
+  // Cách sử dụng
+  //showModalWithFixedTable('#myModal', '#myDataTable');
+
+  //LỌC THEO CHUỖI THÁNG VÀ MÃ NHÂN SỰ
+  function pgReportJs_TongHopThuNhap_NS_ChuoiKyLuongVaMaNS(data, strThang, strMaNhanSu) {
+    const summary = {};
+    const allLoaiThuNhap = new Set();
+
+    // Tách danh sách kỳ hợp lệ từ chuỗi
+    const allowedKy = strThang.split(";").map(s => s.trim()).filter(s => s);
+    const allowedMaNS = strMaNhanSu.split(";").map(s => s.trim()).filter(s => s);
+
+    // Lọc dữ liệu theo kỳ và mã nhân sự
+    const filteredData = data.filter(row => {
+      const ky = row[0];
+      const maNS = row[7];
+      return allowedKy.includes(ky) && allowedMaNS.includes(maNS);
+    });
+
+    // Tổng hợp dữ liệu
+    filteredData.forEach(row => {
+      const kyNghiemThu = row[0];
+      const khoi = row[1];
+      const bu = row[2] || "Không có BU";
+      const phongBan = row[3] || "Không có Phòng ban";
+      const boPhan = row[4] || "Không có BP";
+      const teamNhom = row[5] || "Không có nhóm";
+      const lineNS = row[6] || "Không có line";
+      const maNhanSu = row[7];
+      const hoVaTen = row[8];
+      const loaiThuNhap = row[9];
+      let soTien = parseFloat(row[10]);
+      if (isNaN(soTien)) soTien = 0;
+      if (loaiThuNhap) allLoaiThuNhap.add(loaiThuNhap);
+
+      summary[kyNghiemThu] = summary[kyNghiemThu] || {};
+      summary[kyNghiemThu][maNhanSu] = summary[kyNghiemThu][maNhanSu] || {
+        hoVaTen, khoi, bu, phongBan, boPhan, teamNhom, lineNS, loaiThuNhap: {}
+      };
+      const nsObj = summary[kyNghiemThu][maNhanSu];
+      nsObj.loaiThuNhap[loaiThuNhap] = (nsObj.loaiThuNhap[loaiThuNhap] || 0) + soTien;
+    });
+
+    // Sắp xếp loại thu nhập theo ưu tiên
+    const allThuNhapArray = Array.from(allLoaiThuNhap);
+    const orderedColumns = [];
+    if (allThuNhapArray.includes("Lương target")) orderedColumns.push("Lương target");
+    if (allThuNhapArray.includes("Lương CĐ")) orderedColumns.push("Lương CĐ");
+    const remaining = allThuNhapArray.filter(l => !orderedColumns.includes(l)).sort();
+    const loaiThuNhapColumns = orderedColumns.concat(remaining);
+
+    const output = [
+      ["KỲ NGHIỆM THU", "MÃ NHÂN SỰ", "HỌ VÀ TÊN", "KHỐI", "BU", "PHÒNG BAN", "BỘ PHẬN", "TEAM/NHÓM", "LINE NS"]
+        .concat(loaiThuNhapColumns)
+    ];
+
+    for (const ky in summary) {
+      for (const ma in summary[ky]) {
+        const ns = summary[ky][ma];
+        const row = [ky, ma, ns.hoVaTen, ns.khoi, ns.bu, ns.phongBan, ns.boPhan, ns.teamNhom, ns.lineNS];
+        loaiThuNhapColumns.forEach(loai => {
+          row.push(ns.loaiThuNhap[loai] || 0);
+        });
+        output.push(row);
+      }
+    }
+
+    return output;
+  }
+
+</script>
