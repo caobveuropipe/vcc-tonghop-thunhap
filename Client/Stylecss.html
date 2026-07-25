@@ -2,19 +2,19 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link
-  href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+  href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
   rel="stylesheet">
 
 <style>
   :root {
-    --rt-primary: #E07A5F;
-    --rt-secondary: #D4622C;
-    --rt-bg-main: #FDF6F0;
-    --rt-bg-card: #FFFAF5;
-    --rt-bg-sidebar: #3D3124;
-    --rt-text-primary: #3D3124;
-    --rt-text-secondary: #8B7355;
-    --rt-border: #E8D5C4;
+    --rt-primary: #D4AF37;
+    --rt-secondary: #B8860B;
+    --rt-bg-main: #FBFAF5;
+    --rt-bg-card: #FFFFFF;
+    --rt-bg-sidebar: #2B261D;
+    --rt-text-primary: #2B261D;
+    --rt-text-secondary: #8B7500;
+    --rt-border: #E8E0D1;
     --sidebar-width: 220px;
   }
 
@@ -22,7 +22,7 @@
   body {
     margin: 0;
     padding: 0;
-    font-family: 'Outfit', sans-serif;
+    font-family: 'Be Vietnam Pro', sans-serif;
     background-color: var(--rt-bg-main);
     color: var(--rt-text-primary);
     height: 100vh;
@@ -72,7 +72,7 @@
   }
 
   .sidebar-title {
-    font-family: 'Space Grotesk', sans-serif;
+    font-family: 'Be Vietnam Pro', 'Space Grotesk', sans-serif;
     font-weight: 700;
     font-size: 15px;
     margin-bottom: 0;
@@ -85,6 +85,47 @@
 
   .sidebar-section {
     padding: 15px;
+  }
+
+  .sidebar-home-btn {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 15px;
+    background: rgba(212, 175, 55, 0.08);
+    color: var(--rt-primary);
+    text-decoration: none;
+    border-radius: 10px;
+    margin-bottom: 30px; /* Further increased as per requested "một chút nữa" */
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    border: 1px solid rgba(212, 175, 55, 0.15);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .sidebar-home-btn:hover {
+    background: var(--rt-primary);
+    color: #fff;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(212, 175, 55, 0.2);
+  }
+
+  .sidebar-home-btn i {
+    font-size: 16px;
+    transition: transform 0.3s ease;
+  }
+
+  .sidebar-home-btn:hover i {
+    transform: scale(1.1);
+  }
+
+  .sidebar-section-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: #B8A692;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 15px;
   }
 
   .filter-group {
@@ -182,7 +223,7 @@
   }
 
   .page-title {
-    font-family: 'Space Grotesk', sans-serif;
+    font-family: 'Be Vietnam Pro', 'Space Grotesk', sans-serif;
     font-size: 20px;
     font-weight: 700;
     color: var(--rt-text-primary);
@@ -196,7 +237,7 @@
     width: 32px;
     height: 32px;
     border-radius: 8px;
-    background: rgba(224, 122, 95, 0.15);
+    background: rgba(212, 175, 55, 0.15);
     color: var(--rt-primary);
     display: flex;
     align-items: center;
@@ -234,6 +275,16 @@
     padding: 6px 12px;
   }
 
+  .sidebar-btn-secondary {
+    background: rgba(255, 255, 255, 0.1) !important;
+    border: 1px solid rgba(255, 255, 255, 0.2) !important;
+    color: #fff !important;
+  }
+
+  .sidebar-btn-secondary:hover {
+    background: rgba(255, 255, 255, 0.2) !important;
+  }
+
   /* --- DATA TABLE & CARDS --- */
   .card-retro {
     background: #fff;
@@ -247,7 +298,7 @@
   .card-header-retro {
     padding: 8px 15px;
     border-bottom: 1px solid var(--rt-border);
-    background: rgba(224, 122, 95, 0.05);
+    background: rgba(212, 175, 55, 0.05);
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -289,21 +340,21 @@
   }
 
   table.dataTable thead th {
-    background: linear-gradient(180deg, #D4622C 0%, #3D3124 100%) !important;
+    background: linear-gradient(180deg, var(--rt-secondary) 0%, var(--rt-bg-sidebar) 100%) !important;
     color: #fff !important;
-    padding: 8px 10px !important;
-    font-size: 12px;
+    padding: 6px 10px !important;
+    font-size: 11px;
     font-weight: 600;
     border: none !important;
     white-space: nowrap;
     vertical-align: middle;
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-    height: 35px;
+    height: 32px;
   }
 
   table.dataTable tbody td {
-    padding: 5px 10px !important;
-    font-size: 13px;
+    padding: 4px 10px !important;
+    font-size: 11.5px;
     border-bottom: 1px solid #f0f0f0;
     vertical-align: middle;
     color: #4a4a4a;
@@ -311,8 +362,87 @@
   }
 
   table.dataTable tbody tr:hover {
-    background-color: rgba(224, 122, 95, 0.08) !important;
+    background-color: rgba(212, 175, 55, 0.08) !important;
     transform: none !important;
+  }
+
+  /* Highlight row on click - High contrast (Like Summary Total) */
+  table.dataTable tbody tr.tr-highlight {
+    background-color: rgba(212, 175, 55, 0.18) !important;
+    color: var(--rt-secondary) !important;
+    box-shadow: inset 4px 0 0 -1px var(--rt-primary);
+  }
+
+  table.dataTable tbody tr.tr-highlight td {
+    color: var(--rt-secondary) !important;
+    font-weight: 700;
+  }
+
+  /* Requirement 3: Sticky columns for Detail Report */
+  #dataTableDetailRep_wrapper {
+    position: relative;
+  }
+
+  /* First 3 columns sticky */
+  #dataTableDetailRep thead th:nth-child(1),
+  #dataTableDetailRep tbody td:nth-child(1),
+  #dataTableDetailRep tfoot th:nth-child(1) {
+    position: sticky !important;
+    left: 0;
+    z-index: 10;
+    background-color: inherit;
+    box-shadow: 2px 0 5px rgba(0,0,0,0.1);
+  }
+  #dataTableDetailRep thead th:nth-child(2),
+  #dataTableDetailRep tbody td:nth-child(2),
+  #dataTableDetailRep tfoot th:nth-child(2) {
+    position: sticky !important;
+    left: 100px; /* Offset for C1 */
+    z-index: 10;
+    background-color: inherit;
+    box-shadow: 2px 0 5px rgba(0,0,0,0.1);
+  }
+  #dataTableDetailRep thead th:nth-child(3),
+  #dataTableDetailRep tbody td:nth-child(3),
+  #dataTableDetailRep tfoot th:nth-child(3) {
+    position: sticky !important;
+    left: 190px; /* Offset for C1+C2 */
+    z-index: 10;
+    background-color: inherit;
+    box-shadow: 2px 0 5px rgba(0,0,0,0.1);
+  }
+
+  /* Sticky Header specific background */
+  #dataTableDetailRep thead th:nth-child(-n+3) {
+    background: linear-gradient(180deg, var(--rt-secondary) 0%, var(--rt-bg-sidebar) 100%) !important;
+    z-index: 11;
+  }
+
+  /* Sticky Cell specific background for white/alt rows */
+  #dataTableDetailRep tbody tr td:nth-child(-n+3) {
+    background-color: #fff;
+  }
+  #dataTableDetailRep tbody tr:nth-of-type(odd) td:nth-child(-n+3) {
+    background-color: #fafaf7;
+  }
+  /* Sticky Cell highlight background - Match light theme */
+  #dataTableDetailRep tbody tr.tr-highlight td:nth-child(-n+3) {
+    background-color: #fcf6e8 !important; 
+    color: var(--rt-secondary) !important;
+  }
+
+  /* Requirement 1: Summary Footer Styles */
+  #dataTableDetailRep tfoot th {
+    background: #f8f9fa;
+    border-top: 2px solid var(--rt-border);
+    padding: 8px 10px !important;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--rt-secondary);
+    text-align: right;
+  }
+  #dataTableDetailRep tfoot th:first-child {
+    text-align: center;
   }
 
   /* --- STYLE NATIVE BUTTONS (Biến nút xám thành nút Retro) --- */
@@ -375,7 +505,7 @@
   .spinner-retro {
     width: 60px;
     height: 60px;
-    border: 5px solid rgba(224, 122, 95, 0.3);
+    border: 5px solid rgba(212, 175, 55, 0.3);
     border-top: 5px solid var(--rt-primary);
     border-radius: 50%;
     animation: spin 1.5s cubic-bezier(0.68, -0.55, 0.27, 1.55) infinite;
@@ -398,6 +528,49 @@
     margin-top: 10px;
     font-weight: 600;
     text-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+    font-size: 14px;
+    letter-spacing: 0.5px;
+  }
+
+  /* Nút hủy trong spinner */
+  .btn-outline-light:hover {
+    background: rgba(255, 255, 255, 0.1) !important;
+    border-color: #fff !important;
+  }
+
+  /* Hiệu ứng loading cho nút chính */
+  .btn-loading {
+    position: relative;
+    color: transparent !important;
+    pointer-events: none;
+  }
+
+  .btn-loading::after {
+    content: "";
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    top: 50%;
+    left: 50%;
+    margin-top: -8px;
+    margin-left: -8px;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-radius: 50%;
+    border-top-color: #fff;
+    animation: spin 0.6s linear infinite;
+  }
+
+  /* Style cho nút Reload */
+  #pgReportHtml_Reload {
+    transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  }
+
+  #pgReportHtml_Reload:hover i {
+    transform: rotate(180deg);
+  }
+
+  #pgReportHtml_Reload:active i {
+    transform: rotate(360deg);
   }
 
   #summaryHtml_table {
@@ -409,20 +582,27 @@
   }
 
   #summaryTable thead th {
-    background: linear-gradient(180deg, #D4622C 0%, #3D3124 100%) !important;
+    background: linear-gradient(180deg, var(--rt-secondary) 0%, var(--rt-bg-sidebar) 100%) !important;
     color: #fff !important;
     padding: 8px 10px;
     font-size: 12px;
+    vertical-align: middle !important;
+    text-align: center !important;
   }
 
   #summaryTable td {
-    padding: 6px 10px;
-    font-size: 13px;
+    padding: 4px 10px;
+    font-size: 11px;
+    vertical-align: middle !important;
+  }
+
+  #summaryTable td:first-child {
+    text-align: center !important;
   }
 
   #summaryTable tr#rowSummaryTotal td {
-    background: rgba(224, 122, 95, 0.1) !important;
-    color: #D4622C !important;
+    background: rgba(212, 175, 55, 0.1) !important;
+    color: var(--rt-secondary) !important;
     font-weight: bold;
   }
 
@@ -439,7 +619,473 @@
     cursor: pointer;
   }
 
+  .org-tree-modal-content {
+    border: 1px solid var(--rt-border);
+    border-radius: 18px;
+    overflow: hidden;
+  }
+
+  .org-tree-modal-header {
+    background: linear-gradient(180deg, rgba(212, 175, 55, 0.12) 0%, rgba(255, 255, 255, 1) 100%);
+    border-bottom: 1px solid var(--rt-border);
+  }
+
+  .org-tree-heading {
+    min-width: 260px;
+  }
+
+  .org-tree-modal-subtitle {
+    font-size: 12px;
+    color: #7a6a53;
+  }
+
+  .org-tree-modal-body {
+    background:
+      radial-gradient(circle at top left, rgba(212, 175, 55, 0.10), transparent 28%),
+      linear-gradient(180deg, #fffefb 0%, #f7f2e7 100%);
+    padding: 16px;
+  }
+
+  .org-tree-panel {
+    background: rgba(255, 255, 255, 0.96);
+    border: 1px solid var(--rt-border);
+    border-radius: 16px;
+    box-shadow: 0 12px 32px rgba(61, 49, 36, 0.08);
+    overflow: hidden;
+  }
+
+  .org-tree-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid rgba(232, 224, 209, 0.8);
+  }
+
+  .org-tree-toolbar-note {
+    font-size: 12px;
+    color: #7a6a53;
+    font-weight: 500;
+  }
+
+  .org-tree-header-layout {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 24px;
+    padding: 2px 0;
+  }
+
+  .org-tree-heading-side {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex: 0 1 auto;
+  }
+
+  .org-tree-title-block {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .org-tree-actions-side {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 12px;
+    flex: 1 1 auto;
+  }
+
+  .org-tree-main-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .org-tree-search-wrap {
+    position: relative;
+    flex: 1 1 300px;
+    max-width: 450px;
+  }
+
+  .org-tree-btn-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(212, 175, 55, 0.05);
+    padding: 4px;
+    border-radius: 10px;
+    border: 1px solid rgba(212, 175, 55, 0.1);
+  }
+
+  .org-tree-btn-group .btn-retro {
+    width: auto;
+    white-space: nowrap;
+    padding: 6px 10px;
+    height: 32px;
+    border-radius: 7px;
+    font-size: 11px;
+    border: 1px solid transparent;
+  }
+
+  .org-tree-btn-group .btn-retro:hover {
+    background: #fff;
+    border-color: var(--rt-border);
+    box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+  }
+
+  .org-tree-info-container {
+    width: 100%;
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .org-tree-legend-wrap {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: rgba(255, 255, 255, 0.5);
+    padding: 6px 12px;
+    border-radius: 100px;
+    border: 1px solid rgba(232, 224, 209, 0.6);
+    width: fit-content;
+  }
+
+  /* Compact Stats for the header info panel */
+  #orgTreeInfoPanel .org-tree-info-bar {
+    padding: 0;
+    background: transparent;
+    border: none;
+  }
+
+  #orgTreeInfoPanel .org-tree-info-bar-compact {
+    margin-left: 0;
+    background: rgba(255, 252, 245, 0.7);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(212, 175, 55, 0.2);
+    box-shadow: 0 8px 32px rgba(61, 49, 36, 0.08);
+  }
+
+  .org-tree-search-wrap i {
+    position: absolute;
+    top: 50%;
+    left: 12px;
+    transform: translateY(-50%);
+    color: #9a875f;
+    font-size: 12px;
+  }
+
+  .org-tree-search-wrap input {
+    min-width: 280px;
+    width: 100%;
+    padding-left: 34px;
+    border-radius: 10px;
+    border: 1px solid var(--rt-border);
+    font-size: 13px;
+  }
+
+  .org-tree-legend {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+  }
+
+  .org-tree-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--rt-text-primary);
+  }
+
+  .org-tree-legend-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+
+  .org-tree-canvas-wrap {
+    min-height: 68vh;
+    overflow: auto;
+    padding: 12px;
+    cursor: grab;
+    background:
+      linear-gradient(180deg, rgba(255,255,255,0.98) 0%, rgba(251,250,245,0.94) 100%);
+  }
+
+  .org-tree-canvas-wrap.is-dragging {
+    cursor: grabbing;
+  }
+
+  .org-tree-chart {
+    display: block;
+    min-width: 100%;
+  }
+
+  .org-tree-connector {
+    fill: none;
+    stroke: rgba(170, 167, 162, 0.42);
+    stroke-width: 2;
+  }
+
+  .org-tree-node-group {
+    cursor: pointer;
+  }
+
+  .org-tree-node-group text {
+    fill: var(--rt-text-primary);
+    font-family: 'Be Vietnam Pro', sans-serif;
+  }
+
+  .org-tree-node-label {
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .org-tree-node-count {
+    font-size: 11px;
+    fill: #81735f;
+  }
+
+  .org-tree-node-level-tag {
+    font-size: 10px;
+    fill: #9a8b75;
+    text-transform: uppercase;
+  }
+
+  .org-tree-node-dot {
+    stroke: #ffffff;
+    stroke-width: 2.5;
+  }
+
+  .org-tree-toggle-badge {
+    fill: #ffffff;
+    stroke: rgba(43, 38, 29, 0.22);
+    stroke-width: 1.5;
+  }
+
+  .org-tree-toggle-symbol {
+    font-size: 10px;
+    font-weight: 700;
+    fill: #6f614b;
+    pointer-events: none;
+  }
+
+  .org-tree-node-group.is-selected .org-tree-node-dot {
+    stroke: #2b261d;
+    stroke-width: 3.5;
+  }
+
+  .org-tree-node-group.is-selected .org-tree-node-label {
+    font-weight: 700;
+  }
+
+  .org-tree-node-group.is-match .org-tree-node-label {
+    fill: #8b5a00;
+    font-weight: 700;
+  }
+
+  .org-tree-node-hit-area {
+    fill: transparent;
+  }
+
+  .org-tree-empty,
+  .org-tree-info-empty {
+    border: 1px dashed rgba(184, 166, 146, 0.8);
+    border-radius: 14px;
+    padding: 24px 18px;
+    text-align: center;
+    color: #7a6a53;
+    background: rgba(251, 250, 245, 0.92);
+    font-size: 13px;
+  }
+
+  .org-tree-info-bar {
+    padding: 14px 16px 16px;
+    border-top: 1px solid rgba(232, 224, 209, 0.9);
+    background: rgba(255, 252, 245, 0.96);
+  }
+
+  .org-tree-info-bar-compact {
+    padding: 8px 10px;
+    border-top: none;
+    border: 1px solid rgba(232, 224, 209, 0.9);
+    border-radius: 12px;
+    background: rgba(255, 252, 245, 0.98);
+    box-shadow: 0 8px 20px rgba(61, 49, 36, 0.06);
+    min-height: 0;
+    width: fit-content;
+    max-width: 100%;
+    margin-left: auto;
+  }
+
+  .org-tree-info-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+
+  .org-tree-info-main {
+    min-width: 220px;
+  }
+
+  .org-tree-info-row.compact {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 10px 12px;
+  }
+
+  .org-tree-info-row.compact .org-tree-info-main {
+    min-width: 0;
+    max-width: 220px;
+  }
+
+  .org-tree-info-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 4px;
+    justify-content: flex-end;
+  }
+
+  .org-tree-info-title .org-tree-node-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    background: rgba(212, 175, 55, 0.1);
+    color: var(--rt-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    border: 1px solid rgba(212, 175, 55, 0.2);
+  }
+
+  .org-tree-info-name {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--rt-text-primary);
+    line-height: 1.1;
+  }
+
+  .org-tree-info-level {
+    font-size: 11px;
+    color: #8b7b64;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .org-tree-breadcrumb {
+    font-size: 11px;
+    color: #9a8b75;
+    margin-bottom: 8px;
+    text-align: right;
+    font-weight: 500;
+    opacity: 0.8;
+  }
+
+  .org-tree-info-grid {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .org-tree-stat-card {
+    border: 1px solid rgba(232, 224, 209, 0.5);
+    border-radius: 12px;
+    padding: 6px 10px;
+    background: rgba(255, 255, 255, 0.8);
+    min-width: 140px;
+    transition: all 0.3s ease;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+  }
+
+  .org-tree-stat-card:hover {
+    transform: translateY(-2px);
+    background: #fff;
+    border-color: var(--rt-primary);
+    box-shadow: 0 6px 16px rgba(212, 175, 55, 0.12);
+  }
+
+  .org-tree-stat-label {
+    font-size: 9px;
+    color: #8b7b64;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 2px;
+    white-space: nowrap;
+  }
+
+  .org-tree-stat-value {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--rt-text-primary);
+    line-height: 1.2;
+  }
+
+  .org-tree-info-empty {
+    padding: 8px 16px;
+    border-radius: 10px;
+    font-size: 12px;
+    background: rgba(212, 175, 55, 0.05);
+    border: 1px dashed rgba(212, 175, 55, 0.3);
+    color: #7a6a53;
+  }
+
+  .org-tree-info-bar-compact .org-tree-info-name {
+    font-size: 15px;
+    margin-bottom: 2px;
+  }
+
+  .org-tree-info-bar-compact .org-tree-info-level,
+  .org-tree-info-bar-compact .org-tree-breadcrumb {
+    font-size: 10px;
+    margin-bottom: 0;
+  }
+
+  .org-tree-stat-value {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--rt-text-primary);
+    line-height: 1.2;
+  }
+
+  @media (max-width: 1200px) {
+    .org-tree-header-layout {
+      flex-direction: column;
+      gap: 16px;
+    }
+    .org-tree-actions-side {
+      align-items: stretch;
+    }
+    .org-tree-main-actions {
+      justify-content: flex-start;
+    }
+    .org-tree-info-grid {
+      justify-content: flex-start;
+    }
+  }
+
   @media (max-width: 992px) {
+    .org-tree-main-actions {
+      flex-wrap: wrap;
+    }
+    .org-tree-search-wrap {
+      max-width: none;
+    }
+
     .sidebar {
       position: fixed;
       left: -260px;
@@ -457,5 +1103,79 @@
     .floating-toggle-btn {
       display: none !important;
     }
+  }
+
+  @media (max-width: 768px) {
+    .org-tree-info-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .org-tree-canvas-wrap {
+      min-height: 58vh;
+    }
+  }
+  #multiSearchInput::placeholder {
+    opacity: 0.6;
+    font-size: 0.95em;
+    font-style: italic;
+    color: #8b7b64;
+  }
+
+  /* Full utilization for modals */
+  .modal-xl {
+    max-width: 98% !important;
+    margin: 10px auto !important;
+  }
+
+  /* Full utilization for large data modals only */
+  #deatail_ReportModal .modal-content,
+  #orgTreeModal .modal-content {
+    height: calc(100vh - 20px) !important;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Reset for normal modals like spinner */
+  .spinner-modal .modal-dialog {
+    max-width: 450px;
+  }
+  .spinner-modal .modal-content {
+    height: auto !important;
+    display: block !important;
+  }
+
+  .modal-body {
+    flex: 1;
+    overflow-y: auto;
+  }
+  
+  .summary-container {
+    overflow-x: auto;
+    width: 100%;
+    margin-bottom: 15px;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 4px 12px rgba(61, 49, 36, 0.08);
+  }
+
+  /* Compact Summary Table in Detail Modal */
+  .summary-table td, .summary-table th {
+    font-size: 10.5px !important;
+    padding: 3px 8px !important;
+  }
+  .summary-table td {
+    text-align: right !important;
+    color: #444 !important;
+  }
+  .summary-table td.avg-label, 
+  .summary-table td.total-label {
+    text-align: left !important;
+    font-weight: 600;
+    color: var(--rt-primary) !important;
+  }
+  .summary-table th {
+    text-align: center !important;
+    background-color: #f8f9fa !important;
+    color: #333 !important;
   }
 </style>

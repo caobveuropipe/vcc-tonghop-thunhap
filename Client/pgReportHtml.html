@@ -5,7 +5,7 @@
   <base target="_top">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TỔNG HỢP THU NHẬP - RETRO TANGERINE</title>
+  <title>TỔNG HỢP THU NHẬP - GOLDEN LUXURY</title>
 
   <!-- Bootstrap & UI CSS -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -34,30 +34,26 @@
 </head>
 
 <body>
-  <!-- Mobile Menu Button -->
   <button class="mobile-menu-btn d-lg-none" onclick="toggleSidebarMobile()"
     style="position:fixed; top:15px; right:15px; z-index:1100; background:var(--rt-primary); border:none; color:white; padding:8px 12px; border-radius:6px;">
     <i class="fas fa-bars"></i>
   </button>
 
-  <!-- Floating Sidebar Toggle (Visible when Sidebar is Collapsed) -->
   <button class="floating-toggle-btn d-none d-lg-flex" id="floatingToggleBtn" onclick="toggleSidebarDesktop()"
     title="Hiện Sidebar">
     <i class="fas fa-chevron-right"></i>
   </button>
 
   <div class="app-layout">
-    <!-- SIDEBAR -->
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-header d-flex justify-content-between align-items-center">
         <div class="d-flex align-items-center gap-3">
           <div class="sidebar-logo"><i class="fas fa-chart-line"></i></div>
           <div>
-            <div class="sidebar-title">VCC REPORT</div>
+            <div class="sidebar-title">TOTAL INCOME</div>
             <div class="sidebar-subtitle">Tổng Hợp Thu Nhập</div>
           </div>
         </div>
-        <!-- Desktop Toggle Close -->
         <button class="desktop-toggle-btn d-none d-lg-flex" onclick="toggleSidebarDesktop()" title="Thu gọn">
           <i class="fas fa-chevron-left" id="sidebarToggleIcon"></i>
         </button>
@@ -67,10 +63,10 @@
         <a href="https://script.google.com/macros/s/AKfycbwVa60D0lQr3q1gE-nL0LNSOMcwo9Fc-v4CSzyv1Tj2Ix7B38rduj_f3aP7yjxcEPWs/exec"
           class="sidebar-home-btn">
           <i class="fa-solid fa-house"></i>
-          <span>Trang chủ hệ thống</span>
+          <span>Trang chủ</span>
         </a>
 
-        <div class="sidebar-section-title">BỘ LỌC DỮ LIỆU</div>
+        <div class="sidebar-section-title">Bộ lọc dữ liệu</div>
 
         <div class="filter-group">
           <label class="filter-label">Khối nhân sự</label>
@@ -78,43 +74,64 @@
         </div>
 
         <div class="filter-group">
-          <label class="filter-label">Thời gian</label>
+          <label class="filter-label">Chính thức/CTV</label>
+          <select class="form-select select2-sidebar" id="dropdownLoaiNhanSu" style="width: 100%;">
+            <option value="ALL">Tất cả</option>
+            <option value="CHINH_THUC">Nhân sự chính thức (6 số)</option>
+            <option value="CTV">Cộng tác viên (khác 6 số)</option>
+          </select>
+        </div>
+
+        <div class="filter-group">
+          <label class="filter-label">Kỳ báo cáo</label>
           <div class="d-flex flex-column gap-2">
-            <select class="form-select select2-sidebar" id="dropTuThang" style="width: 100%;"></select>
-            <select class="form-select select2-sidebar" id="dropDenThang" style="width: 100%;"></select>
+            <select class="form-select select2-sidebar" id="dropTuThang" data-placeholder="Từ tháng"
+              style="width: 100%;"></select>
+            <select class="form-select select2-sidebar" id="dropDenThang" data-placeholder="Đến tháng"
+              style="width: 100%;"></select>
           </div>
         </div>
 
-        <button class="btn-retro btn-retro-primary mt-3" type="button" id="pgReportHtml_ViewTotal">
-          <i class="fa-solid fa-magnifying-glass"></i>
-          <span>XEM BÁO CÁO</span>
-        </button>
+        <div class="d-flex gap-2 mt-3">
+          <button class="btn-retro btn-retro-primary flex-grow-1" type="button" id="pgReportHtml_ViewTotal">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <span>BÁO CÁO</span>
+          </button>
+          <button class="btn-retro btn-retro-secondary" type="button" id="pgReportHtml_Reload"
+            title="Tải lại dữ liệu từ Server" style="width: 45px; padding: 0;">
+            <i class="fa-solid fa-arrows-rotate"></i>
+          </button>
+        </div>
 
         <div id="error-message"
-          style="color: #ff9999; margin-top: 10px; font-size: 13px; font-weight: 500; display: none;"></div>
+          style="color: #ff9d6e; margin-top: 10px; font-size: 13px; font-weight: 500; display: none;"></div>
 
-        <!-- Action Buttons (Hidden initially) -->
         <div class="mt-4 pt-4 border-top border-secondary">
           <div class="d-flex flex-column gap-2">
+            <div id="moSoDoToChuc" style="display: none;">
+              <button class="btn-retro sidebar-btn-secondary w-100" type="button"
+                onclick="pgReportJs_openOrgTreeModal();">
+                <i class="fas fa-sitemap"></i> S&#417; &#273;&#7891; t&#7893; ch&#7913;c
+              </button>
+            </div>
             <div id="moBaoCaoChiTiet" style="display: none;">
               <button class="btn-retro sidebar-btn-secondary w-100" type="button" onclick="pgReportJs_showBCchiTiet();"
                 data-bs-toggle='modal' data-bs-target="#deatail_ReportModal">
-                <i class="fas fa-eye"></i> Báo cáo chi tiết
+                <i class="fas fa-eye"></i> Data chi tiết
               </button>
             </div>
           </div>
         </div>
+      </div>
     </aside>
 
-    <!-- MAIN CONTENT -->
     <main class="main-content" id="mainContent">
       <header class="page-header">
         <h1 class="page-title">
           <div class="page-title-icon"><i class="fas fa-file-invoice-dollar"></i></div>
-          Bảng dữ liệu tổng hợp
+          Bảng tổng hợp thu nhập
         </h1>
 
-        <!-- Column Visibility Dropdown -->
         <div id="dropdownMenuClickableInsideContainer" style="display:none;">
           <div class="dropdown">
             <button class="btn-retro btn-retro-secondary dropdown-toggle" type="button" id="dropdownMenuClickableInside"
@@ -141,17 +158,18 @@
     </main>
   </div>
 
-  <!-- MODAL CHI TIẾT -->
   <div class="modal fade" id="deatail_ReportModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered modal-xl" style="max-width: 95%;">
+    <div class="modal-dialog modal-dialog-centered modal-xl">
       <div class="modal-content">
         <div class="modal-header" style="background: var(--rt-bg-card); border-bottom: 1px solid var(--rt-border);">
-          <h5 class="modal-title fw-bold" style="color: var(--rt-text-primary);">CHI TIẾT NHÂN SỰ</h5>
+          <h5 class="modal-title fw-bold" style="color: var(--rt-text-primary);">Bảng chi tiết thu nhập</h5>
           <div class="d-flex gap-2 ms-auto align-items-center">
-            <input type="text" class="form-control" id="multiSearchInput" style="width: 250px;"
-              placeholder="Tìm nhiều Mã NS...">
-            <button class="btn-retro btn-retro-primary" id="applyMultiSearch"><i class="fas fa-search"></i></button>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" onclick="resetAllFilters();"></button>
+            <input type="text" class="form-control" id="multiSearchInput" style="width: 650px;"
+              placeholder="Lọc theo nhiều Mã NS: ngăn cách bằng khoảng trắng hoặc dấu ; hoặc dấu , ...">
+            <button class="btn-retro btn-retro-primary" id="applyMultiSearch" style="width: 50px;"><i
+                class="fas fa-search"></i></button>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" onclick="resetAllFilters();"
+              style="width: 50px;"></button>
           </div>
         </div>
         <div class="modal-body bg-light">
@@ -161,10 +179,75 @@
     </div>
   </div>
 
+  <div class="modal fade" id="orgTreeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl">
+      <div class="modal-content org-tree-modal-content">
+        <div class="modal-header org-tree-modal-header">
+          <div class="w-100">
+            <div class="org-tree-header-layout">
+              <div class="org-tree-heading-side">
+                <div class="org-tree-title-block">
+                  <h5 class="modal-title fw-bold mb-1" style="color: var(--rt-text-primary);">Sơ đồ tổ chức</h5>
+                  <div class="org-tree-modal-subtitle">Theo cấu trúc Khối &rarr; BU &rarr; Phòng ban &rarr; Bộ phận
+                    &rarr; Team/Nhóm &rarr; Line NS</div>
+                </div>
+                <div class="org-tree-legend-wrap" id="orgTreeLegend"></div>
+              </div>
+
+              <div class="org-tree-actions-side">
+                <div class="org-tree-main-actions">
+                  <div class="org-tree-search-wrap">
+                    <i class="fas fa-search"></i>
+                    <input type="text" class="form-control" id="orgTreeSearchInput"
+                      placeholder="Tìm tên đơn vị tổ chức...">
+                  </div>
+                  <div class="org-tree-btn-group">
+                    <button type="button" class="btn-retro btn-retro-secondary btn-sm" id="orgTreeClearSearchBtn"
+                      title="Clear">
+                      <i class="fas fa-eraser"></i> <span>Clear</span>
+                    </button>
+                    <button type="button" class="btn-retro btn-retro-secondary btn-sm" id="orgTreeExpandMatchesBtn"
+                      title="Mở nhánh khớp">
+                      <i class="fas fa-diagram-project"></i> <span>Mở nhánh khớp</span>
+                    </button>
+                    <button type="button" class="btn-retro btn-retro-secondary btn-sm" id="orgTreeCollapseBtn"
+                      title="Thu gọn tất cả">
+                      <i class="fas fa-compress"></i> <span>Thu gọn</span>
+                    </button>
+                    <button type="button" class="btn-retro btn-retro-secondary btn-sm" id="orgTreeResetViewBtn"
+                      title="Reset view">
+                      <i class="fas fa-arrows-to-eye"></i> <span>Reset view</span>
+                    </button>
+                  </div>
+                  <button type="button" class="btn-close ms-2" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+
+                <div class="org-tree-info-container" id="orgTreeInfoPanel">
+                  <div class="org-tree-info-empty">Chọn một nhánh để xem thông tin tổng hợp.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-body org-tree-modal-body">
+          <div class="org-tree-panel">
+            <div class="org-tree-toolbar">
+              <div class="org-tree-toolbar-note" id="orgTreeStatsText">Ch&#432;a c&oacute; d&#7919; li&#7879;u
+                &#273;&#7875; d&#7921;ng s&#417; &#273;&#7891;.</div>
+            </div>
+            <div class="org-tree-canvas-wrap" id="orgTreeContainer">
+              <div class="org-tree-empty">Ch&#432;a c&oacute; d&#7919; li&#7879;u &#273;&#7875; hi&#7875;n th&#7883;
+                s&#417; &#273;&#7891; t&#7893; ch&#7913;c.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <?!= include('SpinnerModal'); ?>
 
   <script>
-    // Toggle Sidebar Desktop
     function toggleSidebarDesktop() {
       const sidebar = $('#sidebar');
       sidebar.toggleClass('collapsed');
@@ -175,7 +258,6 @@
         $('#floatingToggleBtn').fadeOut();
       }
 
-      // Trigger resize for DataTables
       setTimeout(() => {
         $(window).trigger('resize');
         if ($.fn.DataTable) {
@@ -188,7 +270,6 @@
       $('#sidebar').toggleClass('mobile-open');
     }
 
-    // Init Select2 for Sidebar
     function initSidebarSelect2() {
       $(".select2-sidebar").select2({
         theme: "bootstrap-5",

@@ -1,41 +1,49 @@
 ---
-description: Kiến trúc tổng thể của dự án Module_TongHopTn_TheoChuanHoa
-last_updated: 2026-03-24
+description: Kiến trúc tổng thể của dự án Module Tổng hợp Thu nhập (UTT)
+last_updated: 2026-05-05
 ---
 
-# Module_TongHopTn_TheoChuanHoa - Architecture Master
+# Module Tổng hợp Thu nhập (UTT) - Architecture Master
 
 ## Tổng quan kiến trúc
 
-```mermaid
-graph TD
-    subgraph Client
-        A[pgReport.js/HTML] --> B[General.js]
-        B --> C[SpinnerModal.html]
-    end
-    Client -- clasp push --> D[Google Apps Script]
-    D -- API --> E[Google Sheets]
+```
+[Browser Client] <--- google.script.run (RPC) ---> [Google Apps Script Server]
+      |                                                 |
+      |-- pgReportHtml.html (UI)                        |-- pgReport.js (Core Logic)
+      |-- pgReportJs.html (Event Logic)                 |-- General.js (Helpers)
+      |-- Stylecss.html (Theming)                       |-- LibLink (External Library)
+      |                                                 |
+      <------------------ google.script.run ------------>
+                                                        |
+                                                 [Google Sheets DB]
+                                           (Multiple Distributed Files)
 ```
 
 ---
 
-## Tech Stack
+## Các thành phần chính
 
-| Component | Technology |
-|-----------|-----------|
-| Frontend | HTML5, Vanilla JavaScript, CSS3 |
-| Backend | Google Apps Script (Server-side JS) |
-| Database | Google Sheets |
-| Infrastructure | Google Cloud (Apps Script Project) |
+1. **Frontend (Client Side)**:
+   - Sử dụng HTML/Vanilla JS để render giao diện báo cáo.
+   - Dùng DataTables để hiển thị và filter dữ liệu lớn (lên tới 50,000 dòng).
+   - Truyền nhận dữ liệu không đồng bộ qua `google.script.run`.
+
+2. **Backend (Server Side)**:
+   - Xử lý nghiệp vụ tổng hợp dữ liệu từ nhiều năm/tháng.
+   - Phân quyền người dùng theo Khối dựa trên dữ liệu từ file ID `phanquyenId`.
+   - Kết nối với thư viện `LibLink` để lấy các ID file master tập trung.
+
+3. **Dữ liệu (Storage)**:
+   - Lưu trữ trên Google Sheets.
+   - Cấu trúc dữ liệu phân tán: Mỗi năm/tháng có thể nằm ở các file Spreadsheet khác nhau (định nghĩa trong `LibLink`).
 
 ---
 
-## Deployment
+## Luồng xử lý chính
 
-| Environment | Service | URL |
-|-------------|---------|-----|
-| DEV | Apps Script | [clasp open] |
+- **Xem báo cáo**: Client gửi `khoiSelect`, `thangSelect` -> Server gọi `pgReport_GetData` -> Quét các file ID liên quan -> Tổng hợp mảng 2 chiều -> Trả về Client render DataTables.
 
 ---
 
-*Xem [CONTEXT.md](../CONTEXT.md) để quick overview dự án*
+*Xem CONTEXT.md để quick overview dự án*

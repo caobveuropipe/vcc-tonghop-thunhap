@@ -2,6 +2,10 @@
 <div id="detail_filter_container" class="d-none">
     <div class="d-flex align-items-center gap-2" id="detail_filters_inline">
         <div style="width: 150px;">
+            <select class="form-select form-select-sm" name="detail_filter_Khoi" id="detail_filter_Khoi"
+                data-placeholder="Khối"></select>
+        </div>
+        <div style="width: 150px;">
             <select class="form-select form-select-sm" name="detail_filter_BU" id="detail_filter_BU"
                 data-placeholder="Đơn vị (BU)"></select>
         </div>
@@ -26,7 +30,7 @@
 
 <div id="detail_summaryHtml_table"></div>
 
-<div class="table-responsive">
+<div id="pgReportHtml_DetailTableContainer" class="table-responsive">
     <table id="dataTableDetailRep" class="table table-sm nowrap" style="width:100%">
         <!-- Content injected by JS -->
     </table>

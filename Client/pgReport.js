@@ -7,9 +7,7 @@ function getDropListWithEmail() {
   const sh = ss.getSheetByName('IncomeOfEmployee');
   if (!sh) throw new Error('Không tìm thấy sheet "IncomeOfEmployee".');
 
-  const emailUser = String(Session.getActiveUser().getEmail() || '')
-    .trim()
-    .toLowerCase();
+  const emailUser = getNormalizedUserEmail();
   if (!emailUser) return [];
 
   const lastRow = sh.getLastRow();
@@ -31,34 +29,53 @@ function testGetDropList() {
   //Logger.log(getDropdownList(range))
   Logger.log(getDropListWithEmail())
 }
-function getDropListWithEmail() {
-  const ss = SpreadsheetApp.openById(phanquyenId);
-  const sh = ss.getSheetByName('IncomeOfEmployee');
-  if (!sh) throw new Error('Không tìm thấy sheet "IncomeOfEmployee".');
 
-  const emailUser = String(Session.getActiveUser().getEmail() || '')
-    .trim()
-    .toLowerCase();
-  if (!emailUser) return [];
-
-  const lastRow = sh.getLastRow();
-  if (lastRow < 1) return [];
-
-  // Lấy dữ liệu A:C
-  const data = sh.getRange(1, 1, lastRow, 3).getValues(); // [ [A,B,C], ... ]
-
-  const row = data.find(r => String(r[0]).trim().toLowerCase() === emailUser);
-  if (!row) return [];
-  const items = String(row[2] || '')
-    .split(';')
-    .map(s => s.trim())
-    .filter(Boolean);
-  return items.map(v => [v]);
-}
 
 function readData(spreadsheetId, range) {
   var result = Sheets.Spreadsheets.Values.get(spreadsheetId, range);
-  return result.values;
+  return result.values || [];
+}
+
+function pgReport_getPermissionContext() {
+  console.log("[DEBUG] pgReport_getPermissionContext called");
+
+  var normalizedUserEmail = getNormalizedUserEmail();
+  console.log("[DEBUG] Looking for userEmail:", normalizedUserEmail);
+
+  if (!normalizedUserEmail) {
+    throw new Error("Khong xac dinh duoc email nguoi dung.");
+  }
+
+  if (!normalizedUserEmail) {
+    throw new Error("KhÃ´ng xÃ¡c Ä‘á»‹nh Ä‘Æ°á»£c email ngÆ°á»i dÃ¹ng.");
+  }
+
+  var valuesPhanQuyen = pgReport_getRngPhanQuyen('IncomeOfEmployee').getValues();
+  console.log("[DEBUG] IncomeOfEmployee total rows:", valuesPhanQuyen.length);
+
+  var permissionRow = findPermissionRow(valuesPhanQuyen, normalizedUserEmail);
+  if (!permissionRow) {
+    throw new Error('Khong tim thay phan quyen cho email ' + normalizedUserEmail + '.');
+  }
+  if (!permissionRow) {
+    throw new Error('KhÃ´ng tÃ¬m tháº¥y phÃ¢n quyá»n cho email ' + normalizedUserEmail + '.');
+  }
+
+  var rawPermissions = String(permissionRow[2] || '').trim();
+  var parsedPermissions = parsePermissionList(rawPermissions);
+  if (parsedPermissions.length === 0) {
+    throw new Error('Email ' + normalizedUserEmail + ' chua duoc cap Khoi nao.');
+  }
+  if (parsedPermissions.length === 0) {
+    throw new Error('Email ' + normalizedUserEmail + ' chÆ°a Ä‘Æ°á»£c cáº¥p Khá»‘i nÃ o.');
+  }
+
+  return {
+    email: normalizedUserEmail,
+    raw: rawPermissions,
+    list: parsedPermissions,
+    lookup: buildPermissionLookup(rawPermissions)
+  };
 }
 
 function testData() {
@@ -66,7 +83,7 @@ function testData() {
   var strThang = "T11.2024;T12.2024";
   //var data = pgHieuSuat_GetDataChiTiet(strKhoi, strThang);
   var ketqua = pgHieuSuat_GetDataChiTiet(strKhoi, strThang);
-  var data = ketqua.result;
+  var data = ketqua.rows;
   Logger.log(data)
   var sheet = SpreadsheetApp.openById('1iIzb60ud2mtS0ELb3sIGGKfsdr1OahRVcZ-h-NfpJNs').getSheetByName('DataLuong');
 
@@ -120,7 +137,7 @@ function testDebugGetData() {
     var result = pgHieuSuat_GetDataChiTiet(testKhoi, testThang);
     Logger.log("[TEST] Result received:");
     Logger.log("  - result keys: " + (result ? Object.keys(result).join(", ") : "null"));
-    Logger.log("  - result.result length: " + (result && result.result ? result.result.length : "N/A"));
+    Logger.log("  - result.rows length: " + (result && result.rows ? result.rows.length : "N/A"));
     Logger.log("  - result.debug: " + JSON.stringify(result ? result.debug : null));
   } catch (e) {
     Logger.log("[TEST] EXCEPTION: " + e.toString());
@@ -149,24 +166,26 @@ function pgHieuSuat_GetDataChiTiet_Limited(khoiSelect, thangSelect, maxRows) {
   try {
     var fullResult = pgReport_GetData(khoiSelect, thangSelect);
 
-    if (!fullResult || !fullResult.result) {
+    if (!fullResult || !fullResult.rows) {
       return {
-        result: [],
+        headers: [],
+        rows: [],
         debug: { error: "Không có dữ liệu" }
       };
     }
 
     // Giới hạn số dòng trả về
     var limitedRows = maxRows || 100;
-    var limitedResult = fullResult.result.slice(0, limitedRows + 1); // +1 for header
+    var limitedResult = fullResult.rows.slice(0, limitedRows);
 
-    console.log("[DEBUG] Full result rows:", fullResult.result.length);
+    console.log("[DEBUG] Full result rows:", fullResult.rows.length);
     console.log("[DEBUG] Limited to:", limitedResult.length);
 
     return {
-      result: limitedResult,
+      headers: fullResult.headers || [],
+      rows: limitedResult,
       debug: {
-        fullRowCount: fullResult.result.length,
+        fullRowCount: fullResult.rows.length,
         returnedRowCount: limitedResult.length,
         limited: true
       }
@@ -175,7 +194,8 @@ function pgHieuSuat_GetDataChiTiet_Limited(khoiSelect, thangSelect, maxRows) {
   } catch (e) {
     console.log("[DEBUG] EXCEPTION:", e.toString());
     return {
-      result: [],
+      headers: [],
+      rows: [],
       debug: { error: e.toString() }
     };
   }
@@ -187,8 +207,15 @@ function pgReport_GetData(strKhoi, strThang) {
   console.log("========== pgReport_GetData DEBUG ==========");
   console.log("[DEBUG] Input - strKhoi:", strKhoi);
   console.log("[DEBUG] Input - strThang:", strThang);
-  console.log("[DEBUG] Current userEmail:", userEmail);
+  console.log("[DEBUG] Current userEmail:", getNormalizedUserEmail());
   // === DEBUG LOG END ===
+
+  if (!strKhoi || !String(strKhoi).trim()) {
+    throw new Error('Vui long chon Khoi truoc khi xem bao cao.');
+  }
+  if (!strThang || !String(strThang).trim()) {
+    throw new Error('Vui long chon thoi gian truoc khi xem bao cao.');
+  }
 
   // Định nghĩa tên các cột
   var columnHeaders = [
@@ -205,21 +232,35 @@ function pgReport_GetData(strKhoi, strThang) {
     "Số tiền"
   ];
 
-  var khoiSel = [strKhoi.trim().toLowerCase()];
+  var khoiSel = [String(strKhoi).trim().toLowerCase()];
   console.log("[DEBUG] khoiSel (lowercase):", khoiSel);
 
-  var thangSel = strThang.split(';').map(function (thang) { return thang.trim(); });
+  var thangSel = String(strThang).split(';').map(function (thang) { return thang.trim(); }).filter(Boolean);
   console.log("[DEBUG] thangSel:", thangSel);
 
-  var yearsSet = new Set(strThang.match(/\d{4}/g));
+  var yearsSet = new Set((String(strThang).match(/\d{4}/g) || []));
   console.log("[DEBUG] yearsSet:", Array.from(yearsSet));
 
   // Phân quyền
-  var strPhanQuyen = pgReport_getStrPhanQuyen() || "";
-  console.log("[DEBUG] strPhanQuyen:", strPhanQuyen);
-  console.log("[DEBUG] Khối '", strKhoi, "' có trong phân quyền?", strPhanQuyen.indexOf(strKhoi) !== -1);
+  var permissionContext = pgReport_getPermissionContext();
+  var strPhanQuyen = permissionContext.raw;
+  var permissionList = permissionContext.list;
+  var permissionLookup = permissionContext.lookup;
 
-  var result = [columnHeaders];
+  var isAllKhoi = (String(strKhoi).trim() === "Tất cả khối" || String(strKhoi).trim() === "ALL_KHOI");
+  var khoiSel = [];
+
+  if (isAllKhoi) {
+    khoiSel = permissionList.map(function (k) { return String(k).trim().toLowerCase(); });
+  } else {
+    var lowerKhoi = String(strKhoi).trim().toLowerCase();
+    if (!permissionLookup[lowerKhoi]) {
+      throw new Error('Bạn không có quyền xem Khối "' + String(strKhoi).trim() + '".');
+    }
+    khoiSel = [lowerKhoi];
+  }
+
+  var result = [];
   var dataTeamTheoThang = [];
 
   // Bước 1: Lấy dữ liệu dataTeamTheoThang từ sheet
@@ -254,20 +295,36 @@ function pgReport_GetData(strKhoi, strThang) {
 
   // Lọc dataTeamTheoThang theo strThang
   // Tách strThang thành mảng
-  var arrThang = strThang.split(";").map(s => s.trim());
+  var arrThang = String(strThang).split(";").map(function (s) { return s.trim(); }).filter(Boolean);
 
   // Lọc dữ liệu
   dataTeamTheoThang = dataTeamTheoThang.filter(function (row) {
     return arrThang.includes(row[1]); // row[1] là tháng
   });
 
+  var organizationCasingMap = {};
+  function normalizeOrgField(val, defaultVal) {
+    if (val === null || val === undefined || String(val).trim() === "") return defaultVal;
+    var trimmed = String(val).trim();
+    var upper = trimmed.toUpperCase();
+    if (!organizationCasingMap[upper]) {
+      organizationCasingMap[upper] = trimmed;
+    }
+    return organizationCasingMap[upper];
+  }
+
   // Bước 2: Tách dataTeamTheoThang thành 2 phần
-  var nhanSuMap = {}; // Phần 1: Thông tin nhân sự
+  var nhanSuMap = {}; // Phần 1: Thông tin nhân sự theo tháng + mã nhân sự
+  var nhanSuLatestMap = {}; // Fallback khi thiếu dữ liệu theo tháng
   var dataLuongTarget = []; // Phần 2: Data lương target
+
+  function buildNhanSuKey(thang, maNS) {
+    return String(thang || '').trim() + '||' + String(maNS || '').trim();
+  }
 
   dataTeamTheoThang.forEach(function (row) {
     var thang = row[1];
-    var khoi = row[2];
+    var khoi = normalizeOrgField(row[2], 'Không có Khối');
     var maNS = row[6];
     var hoTen = row[7];
     var luongTarget = row[8];
@@ -278,13 +335,16 @@ function pgReport_GetData(strKhoi, strThang) {
     }
 
     // Phần 1: Thông tin nhân sự
-    nhanSuMap[maNS] = {
-      BU: row[9] || 'Không có BU',
-      PhongBan: row[3] || 'Không có phòng ban',
-      BoPhan: row[10] || 'Không có bộ phận',
-      NhomTeam: row[4] || 'Không có phân nhóm',
-      LineNS: row[5] || 'Không có phân line NS'
+    var nhanSuInfo = {
+      Khoi: khoi,
+      BU: normalizeOrgField(row[9], 'Không có BU'),
+      PhongBan: normalizeOrgField(row[3], 'Không có phòng ban'),
+      BoPhan: normalizeOrgField(row[10], 'Không có bộ phận'),
+      NhomTeam: normalizeOrgField(row[4], 'Không có phân nhóm'),
+      LineNS: normalizeOrgField(row[5], 'Không có phân line NS')
     };
+    nhanSuMap[buildNhanSuKey(thang, maNS)] = nhanSuInfo;
+    nhanSuLatestMap[maNS] = nhanSuInfo;
 
     // Phần 2: Tạo record lương target nếu có giá trị
     if (luongTarget > 0) {
@@ -302,6 +362,7 @@ function pgReport_GetData(strKhoi, strThang) {
 
   // Hàm xử lý chung cho cả dataThuNhap và dataLuongTarget
   var debugSkipReasons = { noMaNS: 0, noPhanQuyen: 0, noKhoiMatch: 0, added: 0 };
+  var processedRowsTracker = new Set(); // Bộ lọc chống trùng lặp dữ liệu tuyệt đối
 
   function processData(dataSource, isLuongTarget) {
     var sourceLabel = isLuongTarget ? "LuongTarget" : "ThuNhap";
@@ -309,58 +370,75 @@ function pgReport_GetData(strKhoi, strThang) {
 
     for (var i = 0; i < dataSource.length; i++) {
       var row = dataSource[i];
-      var thang = row[0];
-      var khoi = row[1];
-      var maNS = row[2];
+      var thang = String(row[0] || '').trim();
+      var khoi = String(row[1] || '').trim();
+      var maNS = String(row[2] || '').trim();
+      var hoTen = String(row[3] || '').trim();
+      var loai = String(row[4] || '').trim();
+      var dienGiai = String(row[5] || '').trim();
+      var soTien = Math.floor(parseFloat(row[6]) || 0);
 
       if (!maNS) {
         debugSkipReasons.noMaNS++;
         continue;
       }
-      if (strPhanQuyen.indexOf(khoi) === -1) {
+
+      // Tạo key định danh duy nhất cho dòng dữ liệu: Tháng + Mã NS + Loại TN + Diễn giải + Số tiền
+      var rowKey = [thang, maNS, loai, dienGiai, soTien].join('||').toLowerCase();
+      if (processedRowsTracker.has(rowKey)) {
+        // console.log("[DEBUG] Skip duplicate row:", rowKey);
+        continue;
+      }
+
+      if (!permissionLookup[khoi.toLowerCase()]) {
         debugSkipReasons.noPhanQuyen++;
         continue;
       }
-      if (khoiSel.indexOf(String(khoi).toLowerCase()) === -1) {
+      if (khoiSel.indexOf(khoi.toLowerCase()) === -1) {
         debugSkipReasons.noKhoiMatch++;
         continue;
       }
 
-      var nhanSuInfo = nhanSuMap[maNS] || {
+      var nhanSuInfo = nhanSuMap[buildNhanSuKey(thang, maNS)] || nhanSuLatestMap[maNS] || {
+        Khoi: normalizeOrgField(khoi, ''),
         BU: '',
         PhongBan: '',
         BoPhan: '',
         NhomTeam: '',
         LineNS: ''
       };
+      
+      var displayKhoi = normalizeOrgField(khoi, nhanSuInfo.Khoi);
 
       result.push([
-        thang,                  // Tháng
-        khoi,                   // Khối
-        nhanSuInfo.BU,          // BU
-        nhanSuInfo.PhongBan,    // Phòng ban
-        nhanSuInfo.BoPhan,      // Bộ phận
-        nhanSuInfo.NhomTeam,    // Nhóm/Team
-        nhanSuInfo.LineNS,      // Line nhân sự
-        maNS,                   // Mã nhân sự
-        row[3],                 // Họ tên
-        row[4],                 // Loại thu nhập
-        Math.floor(row[6] || 0) // Số tiền
+        thang,                                // Tháng
+        displayKhoi,                          // Khối
+        nhanSuInfo.BU,                        // BU
+        nhanSuInfo.PhongBan,                  // Phòng ban
+        nhanSuInfo.BoPhan,                    // Bộ phận
+        nhanSuInfo.NhomTeam,                  // Nhóm/Team
+        nhanSuInfo.LineNS,                    // Line nhân sự
+        maNS,                                 // Mã nhân sự
+        hoTen,                                // Họ tên
+        loai,                                 // Loại thu nhập
+        soTien                                // Số tiền
       ]);
+      
+      processedRowsTracker.add(rowKey);
       debugSkipReasons.added++;
     }
-    console.log("[DEBUG]", sourceLabel, "skip reasons:", JSON.stringify(debugSkipReasons));
+    console.log("[DEBUG]", sourceLabel, "status: added", debugSkipReasons.added, "rows. Final result length:", result.length);
   }
 
   // Bước 3 & 4: Xử lý từng nguồn dữ liệu
-  function processFile(idsFile) {
+  function processFile(idsFile, monthSelections) {
     for (var year in idsFile) {
       if (yearsSet.has(year) && idsFile[year]) {
         try {
           var externalSpreadsheet = SpreadsheetApp.openById(idsFile[year]);
 
-          for (var i = thangSel.length - 1; i >= 0; i--) {
-            var iThang = thangSel[i];
+          for (var i = monthSelections.length - 1; i >= 0; i--) {
+            var iThang = monthSelections[i];
             if (iThang.includes(year)) {
               var shDataThuNhap = externalSpreadsheet.getSheetByName(iThang);
               if (shDataThuNhap) {
@@ -385,7 +463,6 @@ function pgReport_GetData(strKhoi, strThang) {
                 // Xử lý data thu nhập
                 processData(formattedData, false);
               }
-              thangSel.splice(i, 1);
             }
           }
         } catch (e) {
@@ -399,28 +476,31 @@ function pgReport_GetData(strKhoi, strThang) {
   processData(dataLuongTarget, true);
 
   // Xử lý các file dữ liệu thu nhập
-  processFile(idsFileChot);
-  processFile(idsFileB);
+  processFile(idsFileChot, thangSel.slice());
+  processFile(idsFileB, thangSel.slice());
 
   // === FINAL DEBUG LOG ===
   console.log("========== pgReport_GetData FINAL RESULT ==========");
-  console.log("[DEBUG] result.length (including header):", result.length);
   console.log("[DEBUG] Skip summary:", JSON.stringify(debugSkipReasons));
-  if (result.length <= 1) {
-    console.log("[DEBUG] WARNING: No data rows! Only header exists.");
-    console.log("[DEBUG] Possible reasons:");
-    console.log("  1. strPhanQuyen does not contain the selected Khoi");
-    console.log("  2. No matching months in data files");
-    console.log("  3. Email not found in IncomeOfEmployee sheet");
+
+  if (result.length === 0) {
+    console.warn("[DEBUG] WARNING: No data rows returned. Check filter and permissions.");
+  }
+
+  // [xem_all_khoi] Kiểm tra giới hạn dữ liệu trước khi trả về
+  var MAX_ROWS_LIMIT = 50000;
+  if (result.length > MAX_ROWS_LIMIT) {
+    throw new Error('Hãy chọn 1 khối cụ thể vì dữ liệu bạn muốn xem quá lớn, vượt qua khỏi giới hạn của hệ thống (' + result.length + ' dòng).');
   }
 
   return {
-    result: result,
+    headers: columnHeaders,
+    rows: result,
     debug: {
-      strKhoi,
-      khoiSel,
-      strThang,
-      thangSel,
+      strKhoi: strKhoi,
+      khoiSel: khoiSel,
+      strThang: strThang,
+      thangSel: thangSel,
       yearsSet: Array.from(yearsSet),
       phanQuyen: strPhanQuyen,
       dataTeamTheoThang_Length: dataTeamTheoThang.length,
@@ -463,10 +543,10 @@ function pgHieuSuat_GetDataChiTiet(khoiSelect, thangSelect) {
     // Kiểm tra userEmail
     debugInfo.step = "check_userEmail";
     console.log("[DEBUG] Checking userEmail...");
-    console.log("[DEBUG] userEmail value:", userEmail);
-    debugInfo.userEmail = userEmail || "(empty)";
+    console.log("[DEBUG] userEmail value:", getNormalizedUserEmail());
+    debugInfo.userEmail = getNormalizedUserEmail() || "(empty)";
 
-    if (!userEmail) {
+    if (!getNormalizedUserEmail()) {
       console.log("[DEBUG] WARNING: userEmail is empty!");
     }
 
@@ -491,27 +571,32 @@ function pgHieuSuat_GetDataChiTiet(khoiSelect, thangSelect) {
 
     console.log("[DEBUG] pgReport_GetData returned:", result ? "Object with keys: " + Object.keys(result).join(", ") : "null/undefined");
 
-    if (!result || !result.result) {
+    if (!result || !result.rows) {
       console.log("[DEBUG] Result is null or has no result property");
       debugInfo.step = "result_empty";
       return {
-        result: [],
+        headers: [],
+        rows: [],
         debug: {
           error: "Không có dữ liệu hoặc xảy ra lỗi trong quá trình xử lý.",
-          ...debugInfo,
+          step: debugInfo.step,
+          khoiSelect: debugInfo.khoiSelect,
+          thangSelect: debugInfo.thangSelect,
           resultReceived: result
         }
       };
     }
 
-    console.log("[DEBUG] Returning result with", result.result.length, "rows");
+    console.log("[DEBUG] Returning result with", result.rows.length, "rows");
     debugInfo.step = "success";
-    debugInfo.rowCount = result.result.length;
+    debugInfo.rowCount = result.rows.length;
 
     // Merge debug info
-    if (result.debug) {
-      result.debug = { ...result.debug, ...debugInfo };
-    }
+      // Cập nhật debug (không dùng spread)
+      if (debugInfo.step) result.debug.step = debugInfo.step;
+      if (debugInfo.rowCount) result.debug.rowCount = debugInfo.rowCount;
+      if (debugInfo.khoiSelect) result.debug.khoiSelect = debugInfo.khoiSelect;
+      if (debugInfo.thangSelect) result.debug.thangSelect = debugInfo.thangSelect;
 
     return result;
 
@@ -521,11 +606,14 @@ function pgHieuSuat_GetDataChiTiet(khoiSelect, thangSelect) {
     console.log("[DEBUG] Stack trace:", e.stack);
 
     return {
-      result: [],
+      headers: [],
+      rows: [],
       debug: {
         error: "Exception xảy ra: " + e.toString(),
         stack: e.stack,
-        ...debugInfo
+        step: debugInfo.step,
+        khoiSelect: debugInfo.khoiSelect,
+        thangSelect: debugInfo.thangSelect
       }
     };
   }
@@ -552,8 +640,8 @@ function pgHieuSuat_QuickDebug() {
 
   // Check 2: userEmail
   try {
-    debugResult.checks.userEmail = userEmail || "(empty)";
-    debugResult.checks.userEmail_fromSession = Session.getActiveUser().getEmail() || "(empty)";
+    debugResult.checks.userEmail = getNormalizedUserEmail() || "(empty)";
+    debugResult.checks.userEmail_fromSession = getNormalizedUserEmail() || "(empty)";
   } catch (e) {
     debugResult.checks.userEmail = "ERROR: " + e.toString();
   }
@@ -608,7 +696,7 @@ function pgReport_getRngPhanQuyen(sheetName) {
 
 function pgReport_getStrPhanQuyen() {
   console.log("[DEBUG] pgReport_getStrPhanQuyen called");
-  console.log("[DEBUG] Looking for userEmail:", userEmail);
+  console.log("[DEBUG] Looking for userEmail:", getNormalizedUserEmail());
 
   var valuesPhanQuyen = pgReport_getRngPhanQuyen('IncomeOfEmployee').getValues();
   console.log("[DEBUG] IncomeOfEmployee total rows:", valuesPhanQuyen.length);
@@ -618,7 +706,7 @@ function pgReport_getStrPhanQuyen() {
   console.log("[DEBUG] Sample emails in sheet:", JSON.stringify(sampleEmails));
 
   // Sử dụng indexOf để tìm kiếm email của người dùng trong mảng valuesPhanQuyen
-  var rowIndex = valuesPhanQuyen.map(function (row) { return row[0]; }).indexOf(userEmail);
+  var rowIndex = valuesPhanQuyen.map(function (row) { return normalizeEmail(row[0]); }).indexOf(getNormalizedUserEmail());
   console.log("[DEBUG] rowIndex found:", rowIndex);
 
   if (rowIndex !== -1) { // Nếu tìm thấy email
@@ -641,16 +729,17 @@ function pgReport_getUserPermissionReport() {
   // Lấy tất cả dữ liệu trong phạm vi A2:B
   var data = sheet.getRange('A2:C').getValues();
   //var userEmail = Session.getActiveUser().getEmail();//LibLink.emailUser
-  console.log(userEmail)
-  Logger.log(userEmail)
+  var normalizedUserEmail = getNormalizedUserEmail();
+  console.log(normalizedUserEmail)
+  Logger.log(normalizedUserEmail)
   // Duyệt qua các hàng dữ liệu để tìm email của người dùng
   for (var i = 0; i < data.length; i++) {
     var row = data[i];
-    var email = row[0];
+    var email = normalizeEmail(row[0]);
     var permission = row[1];
 
     // Nếu email khớp, kiểm tra quyền và trả về giá trị phù hợp
-    if (email === userEmail) {
+    if (email === normalizedUserEmail) {
       if (permission === 'On') {
         return 'On';
       } else {

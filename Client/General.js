@@ -15,6 +15,39 @@ function include(filename) {
   return HtmlService.createHtmlOutputFromFile(filename).getContent();
 }
 
+function normalizeEmail(email) {
+  return String(email || '').trim().toLowerCase();
+}
+
+function getNormalizedUserEmail() {
+  return normalizeEmail(Session.getActiveUser().getEmail());
+}
+
+function parsePermissionList(value) {
+  return String(value || '')
+    .split(';')
+    .map(function (item) { return String(item || '').trim(); })
+    .filter(function (item) { return item !== ''; });
+}
+
+function buildPermissionLookup(list) {
+  var lookup = {};
+  parsePermissionList(list).forEach(function (item) {
+    lookup[String(item).toLowerCase()] = true;
+  });
+  return lookup;
+}
+
+function findPermissionRow(values, email) {
+  var normalizedEmail = normalizeEmail(email);
+  for (var i = 0; i < values.length; i++) {
+    if (normalizeEmail(values[i][0]) === normalizedEmail) {
+      return values[i];
+    }
+  }
+  return null;
+}
+
 
 function render(file,argsObject){
   var tmpHtml = HtmlService.createTemplateFromFile(file);
@@ -45,18 +78,16 @@ function doGet(e){
   var checked = capquyen(11);
   if(checked){
     return render('pgReportHtml','');
-  };
+  }
+
+  return HtmlService.createHtmlOutput('B\u1ea1n kh\u00f4ng c\u00f3 quy\u1ec1n truy c\u1eadp ch\u1ee9c n\u0103ng n\u00e0y.')
+    .setTitle('VCC MIS V2.0');
 }
 
 
 function capquyen(col){
   var rng = 'Home!A1:L';
   var regionValues = readData(phanquyenId,rng);
-  Logger.log(regionValues)
-  var output = false;
-  regionValues.forEach(function(v){
-    if(v[0] == userEmail && v[col] == 'On'){output = true};
-  });
-  return output;
+  var permissionRow = findPermissionRow(regionValues, getNormalizedUserEmail());
+  return !!(permissionRow && String(permissionRow[col] || '').trim() === 'On');
 }
-
